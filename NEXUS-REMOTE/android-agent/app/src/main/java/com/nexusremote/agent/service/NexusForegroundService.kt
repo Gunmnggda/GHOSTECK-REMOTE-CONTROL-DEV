@@ -392,7 +392,7 @@ class NexusForegroundService : Service() {
         runCatching {
             store.addActivityLog(
                 title = "Akses Dicabut Pengendali",
-                message = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
+                details = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
                 isAlert = true
             )
         }
@@ -1119,7 +1119,7 @@ class NexusForegroundService : Service() {
             runCatching {
                 store.addActivityLog(
                     title = "Akses Dicabut Pengendali",
-                    message = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
+                    details = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
                     isAlert = true
                 )
             }
