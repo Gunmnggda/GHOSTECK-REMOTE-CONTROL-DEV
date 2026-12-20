@@ -29,6 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
@@ -56,6 +59,7 @@ class NexusForegroundService : Service() {
     private var webSocket: WebSocket? = null
     private val isConnecting = AtomicBoolean(false)
     private val isShuttingDown = AtomicBoolean(false)
+    private val isRevoking = AtomicBoolean(false)
 
     @Volatile
     private var reconnectAttempt = 0
@@ -89,6 +93,14 @@ class NexusForegroundService : Service() {
         lastEnforcementReady = hardware.isAppLockerEnforcementReady()
 
         startSilentForegroundWithCurrentTypes()
+        if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+            isShuttingDown.set(true)
+            NexusKeepAliveReceiver.cancel(applicationContext)
+            NexusReconnectJobService.cancelAll(applicationContext)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
 
         acquireBackgroundWakeLock()
         registerNetworkWatcher()
@@ -107,6 +119,14 @@ class NexusForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (isRevoking.get() || store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+            isShuttingDown.set(true)
+            NexusKeepAliveReceiver.cancel(applicationContext)
+            NexusReconnectJobService.cancelAll(applicationContext)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_RECONNECT_NOW) {
             reconnectAttempt = 0
             if (!isSocketConnected) {
@@ -258,9 +278,15 @@ class NexusForegroundService : Service() {
     }
 
     private fun connectSocket() {
-        if (isShuttingDown.get()) return
-        val deviceId = store.deviceId ?: return
-        val token = store.agentToken ?: return
+        if (isShuttingDown.get() || isRevoking.get()) return
+        val deviceId = store.deviceId?.takeIf { it.isNotBlank() } ?: run {
+            stopUnpairedService()
+            return
+        }
+        val token = store.agentToken?.takeIf { it.isNotBlank() } ?: run {
+            stopUnpairedService()
+            return
+        }
         val now = System.currentTimeMillis()
         if (isConnecting.get() && now - connectingStartedAtMs > 12_000L) {
             isConnecting.set(false)
@@ -315,10 +341,7 @@ class NexusForegroundService : Service() {
                 isSocketConnected = false
                 this@NexusForegroundService.webSocket = null
                 if (code == 4003 || code == 4009) {
-                    store.clearCredentials()
-                    NexusKeepAliveReceiver.cancel(applicationContext)
-                    NexusReconnectJobService.cancelAll(applicationContext)
-                    stopSelf()
+                    handleDeviceRevoked(DEFAULT_REVOKE_MESSAGE)
                 } else {
                     scheduleReconnect()
                 }
@@ -328,9 +351,58 @@ class NexusForegroundService : Service() {
                 isConnecting.set(false)
                 isSocketConnected = false
                 this@NexusForegroundService.webSocket = null
-                scheduleReconnect()
+                val httpCode = response?.code
+                if (httpCode == 401 || httpCode == 403) {
+                    handleDeviceRevoked(DEFAULT_REVOKE_MESSAGE)
+                } else {
+                    scheduleReconnect()
+                }
             }
         })
+    }
+
+    private fun stopUnpairedService() {
+        isShuttingDown.set(true)
+        isSocketConnected = false
+        NexusKeepAliveReceiver.cancel(applicationContext)
+        NexusReconnectJobService.cancelAll(applicationContext)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
+
+    private fun handleDeviceRevoked(reason: String) {
+        if (!isRevoking.compareAndSet(false, true)) return
+        isShuttingDown.set(true)
+        isConnecting.set(false)
+        isSocketConnected = false
+        val ws = webSocket
+        webSocket = null
+        runCatching { ws?.close(1000, "Akses dicabut") }
+
+        runCatching { NexusScreenShareService.stopActiveShare(applicationContext, reason) }
+        runCatching { LiveProjectionVault.revokeAll() }
+        runCatching { AgentLiveState.reset(reason) }
+
+        val prevLocks = runCatching { store.getLockedPackages().toList() }.getOrDefault(emptyList())
+        if (prevLocks.isNotEmpty() && runCatching { hardware.isDeviceOwner() }.getOrDefault(false)) {
+            runCatching { hardware.setPackagesSuspendedIfDeviceOwner(prevLocks, false) }
+        }
+
+        store.clearPairingState()
+        runCatching {
+            store.addActivityLog(
+                title = "Akses Dicabut Pengendali",
+                message = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
+                isAlert = true
+            )
+        }
+        NexusKeepAliveReceiver.cancel(applicationContext)
+        NexusReconnectJobService.cancelAll(applicationContext)
+        runCatching { locationTracker.stopTracking() }
+
+        publishRevokeEvent(reason)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
     }
 
     fun flushOfflineEvents(socket: WebSocket? = webSocket) {
@@ -671,11 +743,7 @@ class NexusForegroundService : Service() {
                 )
             }
             "session:revoked", "emergency:disconnect" -> {
-                NexusScreenShareService.stopActiveShare(applicationContext, "Sesi perangkat dicabut")
-                store.clearCredentials()
-                NexusKeepAliveReceiver.cancel(applicationContext)
-                NexusReconnectJobService.cancelAll(applicationContext)
-                stopSelf()
+                handleDeviceRevoked(DEFAULT_REVOKE_MESSAGE)
             }
             "live:approval_prompt" -> {
                 val sid = msg.optString("sessionId")
@@ -844,7 +912,11 @@ class NexusForegroundService : Service() {
     }
 
     private fun scheduleReconnect() {
-        if (isShuttingDown.get()) return
+        if (isShuttingDown.get() || isRevoking.get()) return
+        if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+            stopUnpairedService()
+            return
+        }
         val attempt = reconnectAttempt.coerceAtMost(3)
         reconnectAttempt = attempt + 1
         val delayMs = (1_500L * (1 shl attempt)).coerceAtMost(8_000L)
@@ -927,6 +999,10 @@ class NexusForegroundService : Service() {
                 .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.code == 401 || resp.code == 403) {
+                    handleDeviceRevoked(DEFAULT_REVOKE_MESSAGE)
+                    return@use
+                }
                 if (!resp.isSuccessful) return@use
                 val raw = resp.body?.string().orEmpty().trim()
                 if (raw.startsWith("{")) {
@@ -1001,8 +1077,58 @@ class NexusForegroundService : Service() {
         const val ACTION_REFRESH_PERMISSIONS = "com.nexusremote.agent.REFRESH_PERMISSIONS"
         private const val NOTIFICATION_ID = 7001
 
+        const val DEFAULT_REVOKE_MESSAGE = "Akses dicabut oleh Pengendali · Siap dipasangkan ulang"
+
         @Volatile
         private var instance: NexusForegroundService? = null
+
+        private val _revokedEventSeq = MutableStateFlow(0L)
+        val revokedEventSeq: StateFlow<Long> = _revokedEventSeq.asStateFlow()
+
+        @Volatile
+        private var lastRevokeReason: String? = null
+
+        private fun publishRevokeEvent(reason: String) {
+            lastRevokeReason = reason
+            _revokedEventSeq.value = _revokedEventSeq.value + 1L
+        }
+
+        fun consumeRevokeReason(): String? {
+            val r = lastRevokeReason
+            lastRevokeReason = null
+            return r
+        }
+
+        fun resetRevokedFromBackground(context: Context, reason: String = DEFAULT_REVOKE_MESSAGE) {
+            val inst = instance
+            if (inst != null) {
+                inst.handleDeviceRevoked(reason)
+                return
+            }
+            val ctx = context.applicationContext
+            val store = AgentSecureStore(ctx)
+            val hardware = HardwareController(ctx)
+            runCatching { NexusScreenShareService.stopActiveShare(ctx, reason) }
+            runCatching { LiveProjectionVault.revokeAll() }
+            runCatching { AgentLiveState.reset(reason) }
+            val prevLocks = runCatching { store.getLockedPackages().toList() }.getOrDefault(emptyList())
+            if (prevLocks.isNotEmpty() && runCatching { hardware.isDeviceOwner() }.getOrDefault(false)) {
+                runCatching { hardware.setPackagesSuspendedIfDeviceOwner(prevLocks, false) }
+            }
+            store.clearPairingState()
+            runCatching {
+                store.addActivityLog(
+                    title = "Akses Dicabut Pengendali",
+                    message = "Perangkat kembali ke kondisi awal dan siap dipasangkan ke pengendali baru.",
+                    isAlert = true
+                )
+            }
+            NexusKeepAliveReceiver.cancel(ctx)
+            NexusReconnectJobService.cancelAll(ctx)
+            isSocketConnected = false
+            publishRevokeEvent(reason)
+            runCatching { ctx.stopService(Intent(ctx, NexusForegroundService::class.java)) }
+        }
 
         @Volatile
         var isSocketConnected: Boolean = false
@@ -1020,6 +1146,10 @@ class NexusForegroundService : Service() {
             val inst = instance
             if (inst != null) {
                 inst.scope.launch {
+                    if (inst.isRevoking.get() || inst.store.deviceId.isNullOrBlank() || inst.store.agentToken.isNullOrBlank()) {
+                        inst.stopUnpairedService()
+                        return@launch
+                    }
                     inst.reconnectAttempt = 0
                     if (!isSocketConnected || inst.webSocket == null) {
                         inst.webSocket?.cancel()
@@ -1034,6 +1164,12 @@ class NexusForegroundService : Service() {
                 return
             }
             val ctx = context?.applicationContext ?: return
+            val store = AgentSecureStore(ctx)
+            if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+                NexusKeepAliveReceiver.cancel(ctx)
+                NexusReconnectJobService.cancelAll(ctx)
+                return
+            }
             NexusReconnectJobService.scheduleImmediateNetworkJob(ctx, delayMs = 1_000L)
             NexusKeepAliveReceiver.scheduleNextCheck(ctx, delayMs = 15_000L)
             runCatching {
@@ -1047,7 +1183,11 @@ class NexusForegroundService : Service() {
         fun ensureRunningAndReconnect(context: Context) {
             val ctx = context.applicationContext
             val store = AgentSecureStore(ctx)
-            if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) return
+            if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+                NexusKeepAliveReceiver.cancel(ctx)
+                NexusReconnectJobService.cancelAll(ctx)
+                return
+            }
             reconnectNow(ctx)
         }
 
@@ -1070,6 +1210,10 @@ class NexusForegroundService : Service() {
                     .post("{}".toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
                 probeClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 401 || resp.code == 403) {
+                        resetRevokedFromBackground(ctx, DEFAULT_REVOKE_MESSAGE)
+                        return@use false
+                    }
                     if (!resp.isSuccessful) return@use false
                     val raw = resp.body?.string().orEmpty().trim()
                     if (raw.startsWith("{")) {

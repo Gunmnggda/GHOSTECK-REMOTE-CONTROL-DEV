@@ -29,6 +29,9 @@ class NexusKeepAliveReceiver : BroadcastReceiver() {
                     runCatching { pending.finish() }
                 }
             }.start()
+        } else {
+            cancel(appCtx)
+            NexusReconnectJobService.cancelAll(appCtx)
         }
     }
 

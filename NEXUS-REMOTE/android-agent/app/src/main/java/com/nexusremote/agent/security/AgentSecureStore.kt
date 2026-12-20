@@ -305,11 +305,30 @@ class AgentSecureStore(context: Context) {
         prefs.edit().remove("offline_audit").apply()
     }
 
-    fun clearCredentials() {
+    fun clearPairingState() {
         prefs.edit()
             .remove("device_id")
             .remove("agent_token")
+            .remove("locked_packages")
+            .remove("pending_offline_unlocks")
+            .remove("offline_audit")
+            .remove("synced_geofences_json")
+            .remove("geofence_status_map")
+            .remove("last_location_json")
+            .remove("last_lock_sync_at")
+            .remove("last_enforcement_mode")
+            .remove("last_enforcement_error")
+            .remove("emergency_salt_b64")
+            .remove("emergency_hash_b64")
+            .remove("pin_failed_attempts")
+            .remove("pin_lockout_until")
+            .remove("live_screen_always_allowed")
+            .remove("live_control_always_allowed")
             .apply()
+    }
+
+    fun clearCredentials() {
+        clearPairingState()
     }
 
     data class AgentActivityItem(

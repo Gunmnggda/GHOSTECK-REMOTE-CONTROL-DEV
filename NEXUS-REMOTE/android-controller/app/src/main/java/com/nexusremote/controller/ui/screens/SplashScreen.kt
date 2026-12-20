@@ -1,12 +1,14 @@
 package com.nexusremote.controller.ui.screens
 
 import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
-import android.view.Gravity
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -55,6 +57,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Halaman pembuka video mata ASCII/matrix merah asli beserta suara aslinya.
+ * Menggunakan TextureView agar tampil stabil di dalam Compose NavHost/graphicsLayer di semua ROM Android.
  * Memutar terus tanpa tombol lewati hingga pengguna mengetuk layar untuk masuk.
  */
 @Composable
@@ -64,12 +67,57 @@ fun SplashScreen(onFinished: () -> Unit) {
 
     var completionDispatched by remember { mutableStateOf(false) }
     var showTapHint by remember { mutableStateOf(false) }
-    var playbackError by remember { mutableStateOf(false) }
-    val fadeOutAlpha = remember { Animatable(1f) }
+    var videoReady by remember { mutableStateOf(false) }
     var triggerExit by remember { mutableStateOf(false) }
+    val fadeOutAlpha = remember { Animatable(1f) }
 
     val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
+    val surfaceRef = remember { arrayOfNulls<Surface>(1) }
+    val disposedRef = remember { booleanArrayOf(false) }
     val screenInteraction = remember { MutableInteractionSource() }
+
+    fun releasePlayerAndSurface() {
+        runCatching {
+            mediaPlayerRef[0]?.let { mp ->
+                mp.setOnPreparedListener(null)
+                mp.setOnCompletionListener(null)
+                mp.setOnVideoSizeChangedListener(null)
+                mp.setOnInfoListener(null)
+                mp.setOnErrorListener(null)
+                runCatching {
+                    if (mp.isPlaying) mp.stop()
+                }
+                mp.release()
+            }
+        }
+        mediaPlayerRef[0] = null
+        runCatching { surfaceRef[0]?.release() }
+        surfaceRef[0] = null
+    }
+
+    fun applyCenterFitTransform(
+        textureView: TextureView,
+        viewWidth: Int,
+        viewHeight: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+    ) {
+        if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
+        val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+        val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
+        val scaleX: Float
+        val scaleY: Float
+        if (videoRatio > viewRatio) {
+            scaleX = 1f
+            scaleY = viewRatio / videoRatio
+        } else {
+            scaleX = videoRatio / viewRatio
+            scaleY = 1f
+        }
+        val matrix = Matrix()
+        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+        textureView.setTransform(matrix)
+    }
 
     val dispatchFinish: () -> Unit = {
         if (!triggerExit && !completionDispatched) {
@@ -78,16 +126,8 @@ fun SplashScreen(onFinished: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        delay(600L)
+        delay(550L)
         showTapHint = true
-    }
-
-    // Fallback pengaman hanya jika decoder video perangkat gagal memutar
-    LaunchedEffect(playbackError) {
-        if (playbackError) {
-            delay(650L)
-            dispatchFinish()
-        }
     }
 
     LaunchedEffect(triggerExit) {
@@ -99,24 +139,17 @@ fun SplashScreen(onFinished: () -> Unit) {
         }
         fadeOutAlpha.animateTo(
             targetValue = 0f,
-            animationSpec = tween(durationMillis = 360),
+            animationSpec = tween(durationMillis = 320),
         )
         completionDispatched = true
         onFinished()
     }
 
     DisposableEffect(Unit) {
+        disposedRef[0] = false
         onDispose {
-            runCatching {
-                mediaPlayerRef[0]?.let { mp ->
-                    mp.setOnPreparedListener(null)
-                    mp.setOnCompletionListener(null)
-                    mp.setOnErrorListener(null)
-                    if (mp.isPlaying) mp.stop()
-                    mp.release()
-                }
-                mediaPlayerRef[0] = null
-            }
+            disposedRef[0] = true
+            releasePlayerAndSurface()
         }
     }
 
@@ -127,7 +160,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     val pulseTransition = rememberInfiniteTransition(label = "eye_tap_hint_pulse")
     val hintAlpha by pulseTransition.animateFloat(
         initialValue = 0.35f,
-        targetValue = 0.88f,
+        targetValue = 0.90f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1350, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
@@ -159,95 +192,118 @@ fun SplashScreen(onFinished: () -> Unit) {
                 val container = FrameLayout(ctx).apply {
                     setBackgroundColor(AndroidColor.BLACK)
                 }
-                val surfaceView = SurfaceView(ctx).apply {
+                val textureView = TextureView(ctx).apply {
+                    isOpaque = true
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT,
-                        Gravity.CENTER,
                     )
                 }
-                container.addView(surfaceView)
+                container.addView(textureView)
 
-                surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {
-                        if (completionDispatched || triggerExit) return
-                        runCatching {
-                            val mp = MediaPlayer().apply {
-                                setAudioAttributes(
-                                    AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                                        .build(),
-                                )
-                                setDataSource(ctx, videoUri)
-                                setDisplay(holder)
-                                isLooping = true
-                                setVolume(1f, 1f)
-                                setOnVideoSizeChangedListener { player, vw, vh ->
-                                    if (vw > 0 && vh > 0 && container.width > 0 && container.height > 0) {
-                                        val containerW = container.width.toFloat()
-                                        val containerH = container.height.toFloat()
-                                        val videoRatio = vw.toFloat() / vh.toFloat()
-                                        val containerRatio = containerW / containerH
-                                        val lp = surfaceView.layoutParams as FrameLayout.LayoutParams
-                                        if (videoRatio > containerRatio) {
-                                            lp.width = container.width
-                                            lp.height = (containerW / videoRatio).toInt()
-                                        } else {
-                                            lp.height = container.height
-                                            lp.width = (containerH * videoRatio).toInt()
-                                        }
-                                        lp.gravity = Gravity.CENTER
-                                        surfaceView.layoutParams = lp
-                                    }
-                                    player.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                                }
-                                setOnPreparedListener { player ->
-                                    if (!completionDispatched && !triggerExit) {
-                                        player.start()
-                                    }
-                                }
-                                setOnErrorListener { _, _, _ ->
-                                    playbackError = true
-                                    true
-                                }
-                                prepareAsync()
-                            }
-                            mediaPlayerRef[0] = mp
-                        }.onFailure {
-                            playbackError = true
-                        }
-                    }
+                fun startVideoPlayback(surfaceTexture: SurfaceTexture, width: Int, height: Int, useUriFallback: Boolean) {
+                    if (disposedRef[0] || completionDispatched || triggerExit) return
+                    releasePlayerAndSurface()
+                    val surface = Surface(surfaceTexture)
+                    surfaceRef[0] = surface
 
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                        val mp = mediaPlayerRef[0] ?: return
-                        val vw = mp.videoWidth
-                        val vh = mp.videoHeight
-                        if (vw > 0 && vh > 0 && width > 0 && height > 0) {
-                            val videoRatio = vw.toFloat() / vh.toFloat()
-                            val containerRatio = width.toFloat() / height.toFloat()
-                            val lp = surfaceView.layoutParams as FrameLayout.LayoutParams
-                            if (videoRatio > containerRatio) {
-                                lp.width = width
-                                lp.height = (width / videoRatio).toInt()
+                    runCatching {
+                        val mp = MediaPlayer().apply {
+                            setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                                    .build(),
+                            )
+                            if (!useUriFallback) {
+                                val afd = ctx.resources.openRawResourceFd(R.raw.nexus_eye_intro)
+                                if (afd != null) {
+                                    afd.use { fd ->
+                                        setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                                    }
+                                } else {
+                                    setDataSource(ctx, videoUri)
+                                }
                             } else {
-                                lp.height = height
-                                lp.width = (height * videoRatio).toInt()
+                                setDataSource(ctx, videoUri)
                             }
-                            lp.gravity = Gravity.CENTER
-                            surfaceView.layoutParams = lp
+                            setSurface(surface)
+                            isLooping = true
+                            setVolume(1f, 1f)
+                            setOnVideoSizeChangedListener { _, vw, vh ->
+                                textureView.post {
+                                    val w = if (textureView.width > 0) textureView.width else width
+                                    val h = if (textureView.height > 0) textureView.height else height
+                                    applyCenterFitTransform(textureView, w, h, vw, vh)
+                                }
+                            }
+                            setOnInfoListener { _, what, _ ->
+                                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                                    videoReady = true
+                                }
+                                false
+                            }
+                            setOnPreparedListener { player ->
+                                if (!disposedRef[0] && !completionDispatched && !triggerExit) {
+                                    textureView.post {
+                                        val w = if (textureView.width > 0) textureView.width else width
+                                        val h = if (textureView.height > 0) textureView.height else height
+                                        applyCenterFitTransform(textureView, w, h, player.videoWidth, player.videoHeight)
+                                    }
+                                    runCatching { player.start() }
+                                    videoReady = true
+                                }
+                            }
+                            setOnErrorListener { _, what, extra ->
+                                Log.e("NexusSplash", "MediaPlayer error what=$what extra=$extra fallback=$useUriFallback")
+                                if (!useUriFallback && !disposedRef[0] && !triggerExit) {
+                                    textureView.post {
+                                        textureView.surfaceTexture?.let { st ->
+                                            startVideoPlayback(st, textureView.width, textureView.height, useUriFallback = true)
+                                        }
+                                    }
+                                }
+                                true
+                            }
+                            prepareAsync()
+                        }
+                        mediaPlayerRef[0] = mp
+                    }.onFailure { err ->
+                        Log.e("NexusSplash", "Failed to init eye intro video (fallback=$useUriFallback)", err)
+                        if (!useUriFallback && !disposedRef[0] && !triggerExit) {
+                            textureView.post {
+                                textureView.surfaceTexture?.let { st ->
+                                    startVideoPlayback(st, textureView.width, textureView.height, useUriFallback = true)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                        startVideoPlayback(surface, width, height, useUriFallback = false)
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                        val mp = mediaPlayerRef[0] ?: return
+                        runCatching {
+                            applyCenterFitTransform(textureView, width, height, mp.videoWidth, mp.videoHeight)
                         }
                     }
 
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {
-                        runCatching {
-                            mediaPlayerRef[0]?.let { mp ->
-                                mp.setDisplay(null)
-                                if (mp.isPlaying) mp.pause()
-                            }
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        releasePlayerAndSurface()
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                        if (!videoReady) {
+                            videoReady = true
                         }
                     }
-                })
+                }
+
                 container
             },
         )

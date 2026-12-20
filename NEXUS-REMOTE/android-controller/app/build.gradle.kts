@@ -70,6 +70,10 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        noCompress += listOf("mp4")
+    }
+
     lint {
         checkReleaseBuilds = false
         abortOnError = false

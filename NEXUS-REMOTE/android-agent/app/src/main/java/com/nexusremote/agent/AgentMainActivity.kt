@@ -863,9 +863,18 @@ class AgentMainActivity : ComponentActivity() {
                 var pairingPin by remember { mutableStateOf("") }
                 var deviceName by remember { mutableStateOf(Build.MODEL) }
                 var emergencyPin by remember { mutableStateOf("") }
-                var isPaired by remember { mutableStateOf(store.deviceId != null) }
+                var isPaired by remember {
+                    mutableStateOf(!store.deviceId.isNullOrBlank() && !store.agentToken.isNullOrBlank())
+                }
                 var status by remember {
-                    mutableStateOf(if (store.deviceId != null) "Terpasang & Berjalan di Latar" else "Siap Dipasangkan ke Pengendali")
+                    mutableStateOf(
+                        NexusForegroundService.consumeRevokeReason()
+                            ?: if (!store.deviceId.isNullOrBlank() && !store.agentToken.isNullOrBlank()) {
+                                "Terpasang & Berjalan di Latar"
+                            } else {
+                                "Siap Dipasangkan ke Pengendali"
+                            }
+                    )
                 }
 
                 var accessibilityReady by remember { mutableStateOf(hardware.isAccessibilityServiceReady()) }
@@ -1034,6 +1043,22 @@ class AgentMainActivity : ComponentActivity() {
                     }
                 }
 
+                fun resetUiToUnpaired(reason: String?) {
+                    isPaired = false
+                    socketConnected = false
+                    lockedPackages = emptyList()
+                    pairingPin = ""
+                    emergencyPin = ""
+                    emergencyUnlockPinInput = ""
+                    emergencyUnlockStatus = null
+                    liveAlwaysAllowed = false
+                    liveControlAlwaysAllowed = false
+                    liveGrantReady = false
+                    activeTab = AgentNavTab.HOME
+                    activityLogs = store.getActivityLogs()
+                    status = reason?.takeIf { it.isNotBlank() } ?: NexusForegroundService.DEFAULT_REVOKE_MESSAGE
+                }
+
                 fun refreshAgentState() {
                     accessibilityReady = hardware.isAccessibilityServiceReady()
                     accessibilityInSettings = hardware.isAccessibilityEnabledInSettings()
@@ -1047,12 +1072,17 @@ class AgentMainActivity : ComponentActivity() {
                     socketConnected = NexusForegroundService.isSocketConnected
                     lockedPackages = store.getLockedPackages().toList()
                     enforcementMode = hardware.getEnforcementMode()
-                    isPaired = store.deviceId != null
+                    val nowPaired = !store.deviceId.isNullOrBlank() && !store.agentToken.isNullOrBlank()
+                    val wasPaired = isPaired
+                    isPaired = nowPaired
                     activityLogs = store.getActivityLogs()
                     liveAlwaysAllowed = store.liveScreenAlwaysAllowed
                     liveControlAlwaysAllowed = store.liveControlAlwaysAllowed
                     liveGrantReady = store.liveScreenAlwaysAllowed && LiveProjectionVault.hasReusableGrant(applicationContext)
                     permissionsSetupDone = store.permissionsSetupDone
+                    if (wasPaired && !nowPaired) {
+                        resetUiToUnpaired(NexusForegroundService.consumeRevokeReason())
+                    }
                 }
 
                 fun nextPendingUpfrontStep(): UpfrontPermStep? {
@@ -1312,6 +1342,17 @@ class AgentMainActivity : ComponentActivity() {
                                 showUpdateOverlay = false
                             } else if (!feedback.cancelled) {
                                 showUpdateOverlay = true
+                            }
+                        }
+                    }
+                    launch {
+                        var lastHandledRevokeSeq = NexusForegroundService.revokedEventSeq.value
+                        NexusForegroundService.revokedEventSeq.collect { seq ->
+                            if (seq > lastHandledRevokeSeq) {
+                                lastHandledRevokeSeq = seq
+                                if (store.deviceId.isNullOrBlank() || store.agentToken.isNullOrBlank()) {
+                                    resetUiToUnpaired(NexusForegroundService.consumeRevokeReason())
+                                }
                             }
                         }
                     }
