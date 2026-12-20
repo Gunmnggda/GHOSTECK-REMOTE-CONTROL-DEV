@@ -17,8 +17,20 @@ enum class NexusBackgroundStyle(
     val isCobaltLiquid: Boolean = false,
     val isConanComic: Boolean = false,
     val isSaitamaComic: Boolean = false,
-    val isCrimsonLady: Boolean = false
+    val isCrimsonLady: Boolean = false,
+    val isMangaPaper: Boolean = false
 ) {
+    MANGA_KERTAS_KOMIK(
+        key = "MANGA_KERTAS_KOMIK",
+        label = "Manga Kertas Komik",
+        subtitle = "Kertas manga krem vintage · border tinta hitam tebal & bayangan komik",
+        topColor = Color(0xFFFBF4E6),
+        midColor = Color(0xFFF1E4CD),
+        bottomColor = Color(0xFFE6D5B6),
+        primaryGlow = Color(0xFF111111),
+        secondaryGlow = Color(0xFF544738),
+        isMangaPaper = true
+    ),
     KACA_GELAP_ANIME(
         key = "KACA_GELAP_ANIME",
         label = "Kaca Gelap Anime",
@@ -88,13 +100,14 @@ enum class NexusBackgroundStyle(
     );
 
     val hasComicHalftone: Boolean
-        get() = isConanComic || isSaitamaComic
+        get() = isConanComic || isSaitamaComic || isMangaPaper
 
     val hasHeroShowcase: Boolean
         get() = isAnimeDark || isConanComic || isSaitamaComic || isCrimsonLady
 
     companion object {
         fun fromKey(key: String?): NexusBackgroundStyle = when (key?.uppercase()) {
+            "MANGA_KERTAS_KOMIK" -> MANGA_KERTAS_KOMIK
             "KACA_GELAP_ANIME" -> KACA_GELAP_ANIME
             "KACA_BENING" -> KACA_BENING
             "KACA_CAIR_BENING" -> KACA_CAIR_BENING

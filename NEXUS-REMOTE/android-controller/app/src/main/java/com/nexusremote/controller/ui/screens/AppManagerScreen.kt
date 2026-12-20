@@ -162,7 +162,7 @@ fun AppManagerScreen(
                             text = device.accessibilityStatusReason
                                 ?: "Izin Aksesibilitas belum aktif atau dicabut di perangkat target. Kunci aplikasi tidak akan berlaku sebelum izin diaktifkan.",
                             fontSize = 12.sp,
-                            color = Color(0xFFFDA4AF),
+                            color = NexusColors.RoseAlert,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(NexusColors.RoseAlert.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
@@ -377,7 +377,7 @@ fun AppManagerScreen(
                         Text(
                             text = "Alasan gagal: ${app.lockError}",
                             fontSize = 11.sp,
-                            color = Color(0xFFFDA4AF),
+                            color = NexusColors.RoseAlert,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(NexusColors.RoseAlert.copy(alpha = 0.12f), RoundedCornerShape(8.dp))

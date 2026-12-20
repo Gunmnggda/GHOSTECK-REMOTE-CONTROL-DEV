@@ -22,6 +22,7 @@ import { AdminAnalyticsView } from './components/AdminAnalyticsView';
 import { ProjectBlueprintView } from './components/ProjectBlueprintView';
 import { ThemeBackdrop } from './components/ThemeBackdrop';
 import { ThemeSettingsView } from './components/ThemeSettingsView';
+import { EyeIntroOverlay } from './components/EyeIntroOverlay';
 import {
   LiquidGlassMobileDock,
   LiquidGlassSidebarNav,
@@ -45,6 +46,7 @@ type ActiveTab = 'overview' | 'users' | 'analytics' | 'theme' | 'blueprint';
 
 function AppShell() {
   const { config } = useGlassTheme();
+  const [showEyeIntro, setShowEyeIntro] = useState(true);
   const [authLoading, setAuthLoading] = useState(true);
   // Bearer token kept strictly in React memory (never persisted in localStorage/sessionStorage)
   const [token, setToken] = useState<string | null>(null);
@@ -284,19 +286,25 @@ function AppShell() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen nexus-canvas flex items-center justify-center text-xs text-zinc-300">
-        Memuat verifikasi keamanan...
-      </div>
+      <>
+        {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
+        <div className="min-h-screen nexus-canvas flex items-center justify-center text-xs text-zinc-300">
+          Memuat verifikasi keamanan...
+        </div>
+      </>
     );
   }
 
   if (!token) {
     return (
-      <AuthGate
-        onAuthenticated={(newToken) => {
-          setToken(newToken);
-        }}
-      />
+      <>
+        {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
+        <AuthGate
+          onAuthenticated={(newToken) => {
+            setToken(newToken);
+          }}
+        />
+      </>
     );
   }
 
@@ -351,10 +359,11 @@ function AppShell() {
 
   return (
     <div className="min-h-screen w-full nexus-canvas flex flex-col text-zinc-100 relative overflow-x-hidden">
+      {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
       <ThemeBackdrop />
 
-      {/* Floating Detached Desktop Liquid Glass Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-4 lg:left-4 glass-panel rounded-[28px] z-30">
+      {/* Floating Detached Desktop Sidebar (Adapts shape/material per active theme) */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-4 lg:left-4 glass-panel nexus-sidebar z-30">
         <div className="px-5 py-5 border-b border-white/15 flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl nexus-squircle-icon flex items-center justify-center shrink-0">
             <Shield className="w-4 h-4 text-white" />

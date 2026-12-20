@@ -137,23 +137,24 @@ fun SettingsScreen(
                                 }
                             }
 
+                            val isManga = cfg.backgroundStyle.isMangaPaper
                             // Pratinjau langsung
                             val previewFillAlpha = ((1f - cfg.glassTransparency) * 0.22f + 0.03f).coerceIn(0.03f, 0.25f)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(cfg.glassRadius.dp))
+                                    .clip(RoundedCornerShape(if (isManga) 6.dp else cfg.glassRadius.dp))
                                     .background(
-                                        if (isPureClear) {
-                                            Color.White.copy(alpha = previewFillAlpha)
-                                        } else {
-                                            Color(0x33020617)
+                                        when {
+                                            isManga -> Color(0xFFF6ECDA)
+                                            isPureClear -> Color.White.copy(alpha = previewFillAlpha)
+                                            else -> Color(0x33020617)
                                         }
                                     )
                                     .border(
-                                        1.dp,
-                                        cfg.backgroundStyle.primaryGlow.copy(alpha = cfg.borderOpacity.coerceIn(0.18f, 0.85f)),
-                                        RoundedCornerShape(cfg.glassRadius.dp)
+                                        if (isManga) 2.dp else 1.dp,
+                                        if (isManga) Color(0xFF111111) else cfg.backgroundStyle.primaryGlow.copy(alpha = cfg.borderOpacity.coerceIn(0.18f, 0.85f)),
+                                        RoundedCornerShape(if (isManga) 6.dp else cfg.glassRadius.dp)
                                     )
                                     .padding(12.dp)
                             ) {
@@ -172,12 +173,13 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // 1. Pilihan Tema Lengkap (6 Tema Resmi NEXUS)
+                            // 1. Pilihan Tema Lengkap (7 Tema Resmi NEXUS)
                             Text("1. Pilihan Tema Tampilan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexusBackgroundStyle.entries.forEach { style ->
                                     val selected = cfg.backgroundStyle == style
                                     val thumbRes = when {
+                                        style.isMangaPaper -> R.drawable.nexus_theme_saitama_suit
                                         style.isAnimeDark -> R.drawable.nexus_theme_anime_bg
                                         style.isCobaltLiquid -> R.drawable.nexus_theme_liquid_blue_bg
                                         style.isConanComic -> R.drawable.nexus_theme_conan_glass
@@ -188,9 +190,10 @@ fun SettingsScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(if (isManga) 6.dp else 14.dp))
                                             .background(
                                                 when {
+                                                    selected && isManga -> Color(0xFFEBE0C8)
                                                     selected && style.isCobaltLiquid -> Color(0x381D4ED8)
                                                     selected && style.isConanComic -> Color(0x38B45309)
                                                     selected && style.isSaitamaComic -> Color(0x38EAB308)
@@ -200,13 +203,14 @@ fun SettingsScreen(
                                                 }
                                             )
                                             .border(
-                                                width = if (selected) 1.3.dp else 0.8.dp,
-                                                color = if (selected) {
-                                                    style.primaryGlow.copy(alpha = 0.90f)
-                                                } else {
-                                                    Color.White.copy(alpha = 0.18f)
+                                                width = if (selected) (if (isManga) 2.2.dp else 1.3.dp) else 0.9.dp,
+                                                color = when {
+                                                    isManga && selected -> Color(0xFF111111)
+                                                    isManga -> Color(0x66111111)
+                                                    selected -> style.primaryGlow.copy(alpha = 0.90f)
+                                                    else -> Color.White.copy(alpha = 0.18f)
                                                 },
-                                                shape = RoundedCornerShape(14.dp)
+                                                shape = RoundedCornerShape(if (isManga) 6.dp else 14.dp)
                                             )
                                             .clickable {
                                                 onUpdateGlassConfig { prev ->
@@ -289,22 +293,24 @@ fun SettingsScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(if (isManga) 6.dp else 10.dp))
                                             .background(
-                                                if (activePreset) {
-                                                    if (isPureClear) Color.White.copy(alpha = 0.22f) else Color(0x443B82F6)
-                                                } else {
-                                                    NexusColors.InnerSurface
+                                                when {
+                                                    activePreset && isManga -> Color(0xFF111111)
+                                                    activePreset && isPureClear -> Color.White.copy(alpha = 0.22f)
+                                                    activePreset -> Color(0x443B82F6)
+                                                    else -> NexusColors.InnerSurface
                                                 }
                                             )
                                             .border(
-                                                0.9.dp,
-                                                if (activePreset) {
-                                                    if (isPureClear) Color.White.copy(alpha = 0.85f) else Color(0xFF93C5FD)
-                                                } else {
-                                                    Color.White.copy(alpha = 0.18f)
+                                                if (isManga) 1.5.dp else 0.9.dp,
+                                                when {
+                                                    isManga -> Color(0xFF111111)
+                                                    activePreset && isPureClear -> Color.White.copy(alpha = 0.85f)
+                                                    activePreset -> Color(0xFF93C5FD)
+                                                    else -> Color.White.copy(alpha = 0.18f)
                                                 },
-                                                RoundedCornerShape(10.dp)
+                                                RoundedCornerShape(if (isManga) 6.dp else 10.dp)
                                             )
                                             .clickable { onUpdateGlassConfig { it.copy(glassTransparency = preset) } }
                                             .padding(vertical = 6.dp),
@@ -314,7 +320,7 @@ fun SettingsScreen(
                                             text = label,
                                             fontSize = 11.sp,
                                             fontWeight = if (activePreset) FontWeight.Bold else FontWeight.Medium,
-                                            color = NexusColors.TextPrimary
+                                            color = if (activePreset && isManga) Color(0xFFFCF8EF) else NexusColors.TextPrimary
                                         )
                                     }
                                 }
@@ -593,6 +599,7 @@ private fun GlassSliderControl(
     isPureClear: Boolean,
     onChange: (Float) -> Unit
 ) {
+    val isManga = LocalGlassConfig.current.backgroundStyle.isMangaPaper
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -606,9 +613,17 @@ private fun GlassSliderControl(
             onValueChange = onChange,
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = if (isPureClear) Color.White else NexusColors.CyanAccent,
-                activeTrackColor = if (isPureClear) Color.White.copy(alpha = 0.85f) else NexusColors.CyanAccent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+                thumbColor = when {
+                    isManga -> Color(0xFF111111)
+                    isPureClear -> Color.White
+                    else -> NexusColors.CyanAccent
+                },
+                activeTrackColor = when {
+                    isManga -> Color(0xFF111111)
+                    isPureClear -> Color.White.copy(alpha = 0.85f)
+                    else -> NexusColors.CyanAccent
+                },
+                inactiveTrackColor = if (isManga) Color(0x33111111) else Color.White.copy(alpha = 0.18f)
             )
         )
     }

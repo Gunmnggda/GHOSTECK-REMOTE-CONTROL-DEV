@@ -13,6 +13,7 @@ import {
 import { getThemeLabel, useGlassTheme } from '../context/GlassThemeContext';
 import type { ActiveSessionInfo, AuditLogEntry, DeviceTelemetry, UserAccountInfo } from '../types/nexus';
 import saitamaChibiUrl from '../assets/images/nexus_theme_saitama_chibi.jpg';
+import saitamaSuitUrl from '../assets/images/nexus_theme_saitama_suit.jpg';
 
 type AdminTab = 'overview' | 'users' | 'analytics' | 'theme' | 'blueprint';
 
@@ -42,7 +43,19 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   const isConan = config.backgroundStyle === 'DETEKTIF_CONAN_KOMIK';
   const isSaitama = config.backgroundStyle === 'SAITAMA_KOMIK';
   const isCrimson = config.backgroundStyle === 'PUTRI_PITA_MERAH';
+  const isMangaPaper = config.backgroundStyle === 'MANGA_KERTAS_KOMIK';
   const hasHeroShowcase = isAnime || isConan || isSaitama || isCrimson;
+  const chartStroke = isMangaPaper
+    ? '#111111'
+    : isCobalt
+      ? '#60A5FA'
+      : isConan
+        ? '#FBBF24'
+        : isSaitama
+          ? '#FACC15'
+          : isCrimson
+            ? '#F43F5E'
+            : '#FFFFFF';
   const transparencyPct = Math.round(config.glassTransparency * 100);
 
   const onlineUsersCount = useMemo(
@@ -221,6 +234,35 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
         </div>
       )}
 
+      {/* Dedicated Comic Panel Hero for Manga Kertas Komik matching the reference photo */}
+      {isMangaPaper && (
+        <section className="glass-panel p-5 sm:p-6 relative overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10 pr-24 sm:pr-44">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 text-[11px] font-mono font-bold uppercase tracking-widest text-[#3D342A]">
+                <span className="px-2 py-0.5 rounded border-2 border-[#111111] bg-[#FCF8EF]">LANGSUNG</span>
+                <span>Edisi Komik Kertas</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black italic tracking-tight text-[#111111]">
+                NEXUS REMOTE
+              </h2>
+              <p className="text-xs sm:text-sm text-[#2E2720] max-w-xl leading-relaxed">
+                Seluruh panel dasbor, tombol, border tinta, dan tipografi otomatis berubah menjadi gaya halaman komik kertas vintage.
+              </p>
+            </div>
+          </div>
+          <img
+            src={saitamaSuitUrl}
+            alt="Ilustrasi Komik"
+            className="pointer-events-none select-none absolute right-0 top-0 h-full w-36 sm:w-52 object-cover object-top sepia contrast-125 brightness-105 opacity-95"
+            style={{
+              maskImage: 'linear-gradient(to left, #000 58%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(to left, #000 58%, transparent 100%)',
+            }}
+          />
+        </section>
+      )}
+
       {/* Header Banner */}
       <section className="glass-panel p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -230,6 +272,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <span className="font-mono font-bold tracking-widest text-white">///</span>
               ) : isSaitama ? (
                 <span className="font-mono font-bold tracking-widest text-yellow-400">///</span>
+              ) : isMangaPaper ? (
+                <span className="font-mono font-black tracking-widest text-[#111111]">///</span>
               ) : (
                 <span
                   className={`w-1 h-3.5 rounded-full ${
@@ -370,8 +414,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} className="w-full h-52 select-none">
               <defs>
                 <linearGradient id="nexusAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor={chartStroke} stopOpacity={isMangaPaper ? '0.20' : '0.30'} />
+                  <stop offset="100%" stopColor={chartStroke} stopOpacity="0.02" />
                 </linearGradient>
               </defs>
 
@@ -405,8 +449,8 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
+                  stroke={chartStroke}
+                  strokeWidth={isMangaPaper ? '3' : '2.5'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />

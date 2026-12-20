@@ -121,7 +121,7 @@ export const LiquidGlassMobileDock: React.FC<LiquidGlassMobileDockProps> = ({
                   : 'transform 340ms cubic-bezier(0.22, 1.28, 0.36, 1), color 220ms ease',
               }}
               className={`relative z-20 flex flex-col items-center justify-center px-2 py-1.5 rounded-full text-[10px] font-medium cursor-pointer whitespace-nowrap ${
-                isHighlighted ? 'text-white font-semibold' : 'text-zinc-200/80 hover:text-white'
+                isHighlighted ? 'text-white font-semibold nexus-ink-active' : 'text-zinc-200/80 hover:text-white'
               }`}
               data-lens-left={leftPct}
             >
@@ -194,7 +194,7 @@ export const LiquidGlassSidebarNav: React.FC<LiquidGlassSidebarNavProps> = ({
                 transition: 'transform 260ms cubic-bezier(0.22, 1.24, 0.36, 1), color 180ms ease',
               }}
               className={`relative z-10 h-[42px] w-full px-3.5 rounded-2xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
-                active || highlighted ? 'text-white font-semibold' : 'text-zinc-300 hover:text-white'
+                active || highlighted ? 'text-white font-semibold nexus-ink-active' : 'text-zinc-300 hover:text-white'
               }`}
             >
               <span className="flex items-center gap-2.5 whitespace-nowrap">

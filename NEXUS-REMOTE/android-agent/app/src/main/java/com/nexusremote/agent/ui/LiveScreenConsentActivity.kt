@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,7 +103,22 @@ class LiveScreenConsentActivity : ComponentActivity() {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val initialStyleKey = remember { store.agentThemeStyle.uppercase() }
+            val initialIsManga = initialStyleKey == "MANGA_KERTAS_KOMIK"
+            MaterialTheme(
+                colorScheme = if (initialIsManga) {
+                    lightColorScheme(
+                        primary = Color(0xFF111111),
+                        onPrimary = Color(0xFFFCF8EF),
+                        surface = Color(0xFFFCF8EF),
+                        onSurface = Color(0xFF111111),
+                        background = Color(0xFFF3E9D8),
+                        onBackground = Color(0xFF111111)
+                    )
+                } else {
+                    darkColorScheme()
+                }
+            ) {
                 val snap by AgentLiveState.snapshot.collectAsState()
                 val prompt = snap.pendingPrompt
                 val sessionId = prompt?.sessionId ?: intent.getStringExtra(EXTRA_SESSION_ID).orEmpty()
@@ -197,20 +213,24 @@ class LiveScreenConsentActivity : ComponentActivity() {
                 }
 
                 val styleKey = remember { store.agentThemeStyle.uppercase() }
+                val isManga = styleKey == "MANGA_KERTAS_KOMIK"
                 val isConan = styleKey == "DETEKTIF_CONAN_KOMIK"
                 val isSaitama = styleKey == "SAITAMA_KOMIK"
                 val isCrimson = styleKey == "PUTRI_PITA_MERAH"
                 val isCobalt = styleKey == "KACA_CAIR_BENING"
-                val isPureClear = !isConan && !isSaitama && !isCrimson && !isCobalt
+                val isPureClear = !isManga && !isConan && !isSaitama && !isCrimson && !isCobalt
                 val clarity = remember { store.agentGlassTransparency.coerceIn(0.15f, 0.95f) }
                 val primaryAccent = when {
+                    isManga -> Color(0xFF111111)
                     isConan -> Color(0xFFFBBF24)
                     isSaitama -> Color(0xFFFACC15)
                     isCrimson -> Color(0xFFF43F5E)
                     isCobalt -> Color(0xFF60A5FA)
                     else -> Color(0xFFF8FAFC)
                 }
+                val titleColor = if (isManga) Color(0xFF111111) else Color.White
                 val innerSurface = when {
+                    isManga -> Color(0xFFF0E3CA)
                     isConan -> Color(0x551F150E)
                     isSaitama -> Color(0x5516161B)
                     isCrimson -> Color(0x552E0916)
@@ -218,14 +238,20 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     else -> Color.White.copy(alpha = ((1f - clarity) * 0.14f + 0.045f).coerceIn(0.04f, 0.20f))
                 }
                 val innerBorder = when {
+                    isManga -> Color(0xFF111111)
                     isConan -> Color(0x58FBBF24)
                     isSaitama -> Color(0x58FACC15)
                     isCrimson -> Color(0x58F43F5E)
                     isCobalt -> Color(0x4893C5FD)
                     else -> Color(0x2EFFFFFF)
                 }
-                val bodyColor = if (isPureClear) Color(0xFFE4E4E7) else Color(0xFFF4F4F6)
+                val bodyColor = when {
+                    isManga -> Color(0xFF2E2720)
+                    isPureClear -> Color(0xFFE4E4E7)
+                    else -> Color(0xFFF4F4F6)
+                }
                 val mutedColor = when {
+                    isManga -> Color(0xFF544738)
                     isConan -> Color(0xFFEAD3A8)
                     isSaitama -> Color(0xFFD4D4D8)
                     isCrimson -> Color(0xFFFECDD3)
@@ -233,6 +259,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     else -> Color(0xFFA1A1AA)
                 }
                 val okColor = when {
+                    isManga -> Color(0xFF0F5132)
                     isConan -> Color(0xFFFDE68A)
                     isSaitama -> Color(0xFFFEF08A)
                     isCrimson -> Color(0xFFFDA4AF)
@@ -240,6 +267,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     else -> Color(0xFFF4F4F5)
                 }
                 val okStrong = when {
+                    isManga -> Color(0xFF0F5132)
                     isConan -> Color(0xFFFBBF24)
                     isSaitama -> Color(0xFFFACC15)
                     isCrimson -> Color(0xFFF43F5E)
@@ -247,12 +275,14 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     else -> Color(0xFFE4E4E7)
                 }
                 val roseColor = when {
+                    isManga -> Color(0xFF9F1239)
                     isConan || isSaitama -> Color(0xFFFCA5A5)
                     isCrimson -> Color(0xFFFDA4AF)
                     isCobalt -> Color(0xFFFDA4AF)
                     else -> Color(0xFFF4F4F5)
                 }
                 val violetAccent = when {
+                    isManga -> Color(0xFF544738)
                     isConan -> Color(0xFFFDE68A)
                     isSaitama -> Color(0xFFFACC15)
                     isCrimson -> Color(0xFFFDA4AF)
@@ -260,16 +290,30 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     else -> Color(0xFFE4E4E7)
                 }
                 val canvasDeep = when {
+                    isManga -> Color(0xFFFCF8EF)
                     isConan -> Color(0xFF140D05)
                     isCrimson -> Color.White
                     isCobalt -> Color(0xFF030A1C)
                     else -> Color(0xFF090A0D)
                 }
+                val cardRadius = when {
+                    isManga -> 6.dp
+                    isSaitama -> 10.dp
+                    isConan -> 12.dp
+                    isCrimson -> 28.dp
+                    else -> 24.dp
+                }
 
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isPureClear) Color(0x78040507) else Color(0x78050408))
+                        .background(
+                            when {
+                                isManga -> Color(0x9E1E160D)
+                                isPureClear -> Color(0x78040507)
+                                else -> Color(0x78050408)
+                            }
+                        )
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .displayCutoutPadding()
@@ -294,6 +338,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                     val compactScreen = maxWidth < 360.dp
                     val cardPad = if (compactScreen) 14.dp else 18.dp
                     val cardFillBrush = when {
+                        isManga -> Brush.linearGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF3E7CE)))
                         isConan -> Brush.linearGradient(listOf(Color(0xEB231A13), Color(0xEC0E0906)))
                         isSaitama -> Brush.linearGradient(listOf(Color(0xEB1C1C22), Color(0xEC08080B)))
                         isCrimson -> Brush.linearGradient(listOf(Color(0xEB360A18), Color(0xEC100308)))
@@ -312,11 +357,12 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {}
-                            .background(cardFillBrush, RoundedCornerShape(24.dp))
+                            .background(cardFillBrush, RoundedCornerShape(cardRadius))
                             .border(
-                                1.dp,
+                                if (isManga) 2.2.dp else if (isSaitama) 2.dp else 1.dp,
                                 Brush.linearGradient(
                                     when {
+                                        isManga -> listOf(Color(0xFF111111), Color(0xFF111111))
                                         isConan -> listOf(Color(0xFFFDE68A), Color(0xFFEF4444))
                                         isSaitama -> listOf(Color(0xFFFACC15), Color(0xFFEF4444))
                                         isCrimson -> listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E))
@@ -324,7 +370,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                         else -> listOf(Color(0x78FFFFFF), Color(0x2EFFFFFF))
                                     }
                                 ),
-                                RoundedCornerShape(24.dp)
+                                RoundedCornerShape(cardRadius)
                             )
                             .padding(cardPad),
                         verticalArrangement = Arrangement.spacedBy(11.dp)
@@ -335,31 +381,33 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                     .size(40.dp)
                                     .background(
                                         when {
+                                            isManga -> Color(0xFFF0E3CA)
                                             isConan -> Color(0x28FBBF24)
                                             isSaitama -> Color(0x28FACC15)
                                             isCrimson -> Color(0x2CF43F5E)
                                             isCobalt -> Color(0x2822D3EE)
                                             else -> Color(0x1FFFFFFF)
                                         },
-                                        RoundedCornerShape(13.dp)
+                                        RoundedCornerShape(if (isManga) 6.dp else 13.dp)
                                     )
                                     .border(
-                                        1.dp,
+                                        if (isManga) 1.5.dp else 1.dp,
                                         when {
+                                            isManga -> Color(0xFF111111)
                                             isConan -> Color(0x88FBBF24)
                                             isSaitama -> Color(0x88FACC15)
                                             isCrimson -> Color(0x88F43F5E)
                                             isCobalt -> Color(0x5522D3EE)
                                             else -> Color(0x45FFFFFF)
                                         },
-                                        RoundedCornerShape(13.dp)
+                                        RoundedCornerShape(if (isManga) 6.dp else 13.dp)
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Rounded.CastConnected, contentDescription = null, tint = primaryAccent)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Sesi Tampilan Layar", fontSize = if (compactScreen) 15.sp else 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Sesi Tampilan Layar", fontSize = if (compactScreen) 15.sp else 17.sp, fontWeight = FontWeight.Bold, color = titleColor)
                                 Text("Terhubung dengan: $requesterName", fontSize = 12.sp, color = mutedColor)
                             }
                         }
@@ -367,12 +415,12 @@ class LiveScreenConsentActivity : ComponentActivity() {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(innerSurface, RoundedCornerShape(14.dp))
-                                .border(1.dp, innerBorder, RoundedCornerShape(14.dp))
+                                .background(innerSurface, RoundedCornerShape(if (isManga) 6.dp else 14.dp))
+                                .border(if (isManga) 1.5.dp else 1.dp, innerBorder, RoundedCornerShape(if (isManga) 6.dp else 14.dp))
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("Tampilan Layar Langsung", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Tampilan Layar Langsung", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
                             Text(
                                 "Layar ditampilkan ke pengendali hingga sesi dihentikan dari salah satu perangkat.",
                                 fontSize = 11.sp,
@@ -384,14 +432,22 @@ class LiveScreenConsentActivity : ComponentActivity() {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(innerSurface, RoundedCornerShape(14.dp))
-                                    .border(1.dp, if (isPureClear) Color(0x33FFFFFF) else Color(0x33A78BFA), RoundedCornerShape(14.dp))
+                                    .background(innerSurface, RoundedCornerShape(if (isManga) 6.dp else 14.dp))
+                                    .border(
+                                        if (isManga) 1.5.dp else 1.dp,
+                                        when {
+                                            isManga -> Color(0xFF111111)
+                                            isPureClear -> Color(0x33FFFFFF)
+                                            else -> Color(0x33A78BFA)
+                                        },
+                                        RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                    )
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = violetAccent, modifier = Modifier.size(16.dp))
-                                    Text("Kontrol Sentuh Jarak Jauh", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    Text("Kontrol Sentuh Jarak Jauh", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
                                 }
                                 Text(
                                     "Aksesibilitas NEXUS memungkinkan navigasi sentuh jarak jauh. Kolom kata sandi tetap terlindungi.",
@@ -402,7 +458,11 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                     Text(
                                         "Aktifkan Layanan Aksesibilitas sekali bila ingin mengizinkan kontrol sentuh.",
                                         fontSize = 11.sp,
-                                        color = if (isPureClear) Color(0xFFD4D4D8) else Color(0xFFFBBF24)
+                                        color = when {
+                                            isManga -> Color(0xFF9A3412)
+                                            isPureClear -> Color(0xFFD4D4D8)
+                                            else -> Color(0xFFFBBF24)
+                                        }
                                     )
                                     TextButton(
                                         onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
@@ -427,7 +487,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                         Text(
                                             "Izinkan kendali sentuh jarak jauh",
                                             fontSize = 12.sp,
-                                            color = Color.White
+                                            color = titleColor
                                         )
                                     }
                                 }
@@ -445,8 +505,23 @@ class LiveScreenConsentActivity : ComponentActivity() {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isPureClear) Color(0x1EFFFFFF) else Color(0x2810B981), RoundedCornerShape(14.dp))
-                                .border(1.dp, if (isPureClear) Color(0x45FFFFFF) else Color(0x5510B981), RoundedCornerShape(14.dp))
+                                .background(
+                                    when {
+                                        isManga -> Color(0x180F5132)
+                                        isPureClear -> Color(0x1EFFFFFF)
+                                        else -> Color(0x2810B981)
+                                    },
+                                    RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                )
+                                .border(
+                                    if (isManga) 1.5.dp else 1.dp,
+                                    when {
+                                        isManga -> Color(0xFF0F5132)
+                                        isPureClear -> Color(0x45FFFFFF)
+                                        else -> Color(0x5510B981)
+                                    },
+                                    RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                )
                                 .clickable { alwaysAllowFuture = !alwaysAllowFuture }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -463,13 +538,17 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                         "Ingat pilihan ini (Cukup 1x)",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
+                                        color = titleColor
                                     )
                                 }
                                 Text(
                                     "Sesi berikutnya berjalan langsung tanpa membuka beranda aplikasi.",
                                     fontSize = 10.sp,
-                                    color = if (isPureClear) bodyColor else Color(0xFFA7F3D0)
+                                    color = when {
+                                        isManga -> Color(0xFF0F5132)
+                                        isPureClear -> bodyColor
+                                        else -> Color(0xFFA7F3D0)
+                                    }
                                 )
                             }
                         }

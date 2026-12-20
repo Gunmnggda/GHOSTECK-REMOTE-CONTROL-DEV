@@ -135,17 +135,19 @@ fun AgentUpdateOverlayDialog(
     }
 
     val normStyle = themeStyleKey.uppercase()
+    val isManga = normStyle == "MANGA_KERTAS_KOMIK"
     val isConan = normStyle == "DETEKTIF_CONAN_KOMIK"
     val isSaitama = normStyle == "SAITAMA_KOMIK"
     val isCrimson = normStyle == "PUTRI_PITA_MERAH"
     val isCobalt = normStyle == "KACA_CAIR_BENING"
-    val isMonoClear = isPureClear && !isConan && !isSaitama && !isCrimson && !isCobalt
+    val isMonoClear = isPureClear && !isManga && !isConan && !isSaitama && !isCrimson && !isCobalt
 
     val clarity = glassTransparency.coerceIn(0.15f, 0.95f)
     val glassFillTop = ((1f - clarity) * 0.24f + 0.06f).coerceIn(0.05f, 0.28f)
     val glassFillBot = (glassFillTop * 0.55f).coerceIn(0.03f, 0.16f)
 
     val dimScrim = when {
+        isManga -> Color(0x9E1E160D)
         isConan -> Color(0xC60D0906)
         isSaitama -> Color(0xC608080B)
         isCrimson -> Color(0xC60F0308)
@@ -153,6 +155,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0xC9020612)
     }
     val cardBgBrush = when {
+        isManga -> Brush.verticalGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF3E7CE)))
         isConan -> Brush.verticalGradient(
             listOf(
                 Color(0xFF211710).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
@@ -180,6 +183,7 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.verticalGradient(listOf(Color(0xF5071834), Color(0xF7040E22), Color(0xFA020816)))
     }
     val sheenColor = when {
+        isManga -> Color(0x10111111)
         isConan -> Color(0x1AFBBF24)
         isSaitama -> Color(0x1AFACC15)
         isCrimson -> Color(0x1AF43F5E)
@@ -187,6 +191,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0x1622D3EE)
     }
     val topGlowColor = when {
+        isManga -> Color.Transparent
         isConan -> Color(0x2EFBBF24)
         isSaitama -> Color(0x2CFACC15)
         isCrimson -> Color(0x2EF43F5E)
@@ -194,6 +199,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0x2800E5FF)
     }
     val outerBorderGlow = when {
+        isManga -> Color(0x33111111)
         isConan -> Color(0x44FBBF24)
         isSaitama -> Color(0x44FACC15)
         isCrimson -> Color(0x48F43F5E)
@@ -201,6 +207,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0x4400E5FF)
     }
     val innerRimBrush = when {
+        isManga -> Brush.linearGradient(listOf(Color(0xFF111111), Color(0xFF2E2720), Color(0xFF111111)))
         isConan -> Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFEF4444), Color(0xFFFBBF24)))
         isSaitama -> Brush.linearGradient(listOf(Color(0xFFFACC15), Color.White.copy(alpha = 0.88f), Color(0xFFEF4444)))
         isCrimson -> Brush.linearGradient(listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFE11D48)))
@@ -208,6 +215,7 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.linearGradient(listOf(Color(0xFF00F0FF), Color(0xFF0EA5E9), Color(0xFF22E4FF)))
     }
     val accentMain = when {
+        isManga -> Color(0xFF111111)
         isConan -> Color(0xFFFDE68A)
         isSaitama -> Color(0xFFFACC15)
         isCrimson -> Color(0xFFFDA4AF)
@@ -215,6 +223,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0xFF22E4FF)
     }
     val closeChipBg = when {
+        isManga -> Color(0xFFF0E3CA)
         isConan -> Color(0x26FBBF24)
         isSaitama -> Color(0x26FACC15)
         isCrimson -> Color(0x2AF43F5E)
@@ -222,6 +231,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0x2238BDF8)
     }
     val closeChipBorder = when {
+        isManga -> Color(0xFF111111)
         isConan -> Color(0x66FBBF24)
         isSaitama -> Color(0x66FACC15)
         isCrimson -> Color(0x66F43F5E)
@@ -229,6 +239,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0x4438BDF8)
     }
     val oldVersionBg = when {
+        isManga -> Color(0xFFF0E3CA)
         isConan -> Color(0x8C18100A)
         isSaitama -> Color(0x8C141418)
         isCrimson -> Color(0x8C210610)
@@ -236,6 +247,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0xCC061329)
     }
     val oldVersionBorder = when {
+        isManga -> Color(0xFF111111)
         isConan -> Color(0x55FBBF24)
         isSaitama -> Color(0x50FACC15)
         isCrimson -> Color(0x55F43F5E)
@@ -243,12 +255,14 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0xFF2B4C78)
     }
     val chevronLeft = when {
+        isManga -> Color(0xFF544738)
         isConan || isSaitama -> Color(0xFFEF4444)
         isCrimson -> Color(0xFFE11D48)
         isMonoClear -> Color(0xFFA1A1AA)
         else -> Color(0xFF00C8FF)
     }
     val newVerBrush = when {
+        isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF2A241E)))
         isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24)))
         isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15)))
         isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFFB7185), Color(0xFFE11D48)))
@@ -256,6 +270,7 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.horizontalGradient(listOf(Color(0xFF7BF4FF), Color(0xFF1CCBFF)))
     }
     val newVerTextColor = when {
+        isManga -> Color(0xFFFCF8EF)
         isConan -> Color(0xFF140D05)
         isSaitama -> Color(0xFF09090B)
         isCrimson -> Color.White
@@ -263,6 +278,7 @@ fun AgentUpdateOverlayDialog(
         else -> Color(0xFF031226)
     }
     val dividerBrush = when {
+        isManga -> Brush.horizontalGradient(listOf(Color(0x33111111), Color(0xFF111111), Color(0x33111111)))
         isConan -> Brush.horizontalGradient(listOf(Color(0x33FBBF24), Color(0xCCFDE68A), Color(0x44EF4444)))
         isSaitama -> Brush.horizontalGradient(listOf(Color(0x33FACC15), Color(0xCCFACC15), Color(0x44EF4444)))
         isCrimson -> Brush.horizontalGradient(listOf(Color(0x33F43F5E), Color(0xCCFDA4AF), Color(0x44E11D48)))
@@ -270,6 +286,7 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.horizontalGradient(listOf(Color(0x3300E5FF), Color(0xCC1EE6FF), Color(0x5500E5FF)))
     }
     val ribbonBrush = when {
+        isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF2E2720)))
         isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFEF4444)))
         isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEF4444)))
         isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFBE123C)))
@@ -277,6 +294,7 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.horizontalGradient(listOf(Color(0xFF72F2FF), Color(0xFF12B9F5), Color(0xFF0284C7)))
     }
     val ctaBrush = when {
+        isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF2E2720)))
         isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24)))
         isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15)))
         isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFF43F5E), Color(0xFFE11D48), Color(0xFFBE123C)))
@@ -284,9 +302,15 @@ fun AgentUpdateOverlayDialog(
         else -> Brush.horizontalGradient(listOf(Color(0xFF24D6FF), Color(0xFF389BFF), Color(0xFF3B6EFF)))
     }
     val ctaTextColor = when {
+        isManga -> Color(0xFFFCF8EF)
         isConan || isSaitama || isMonoClear -> Color(0xFF090A0D)
         else -> Color.White
     }
+    val bodyTextColor = if (isManga) Color(0xFF2E2720) else Color(0xFFF4F4F6)
+    val oldVerTextColor = if (isManga) Color(0xFF111111) else Color(0xFFE4E4E7)
+    val oldVerSubColor = if (isManga) Color(0xFF544738) else Color(0xFFA1A1AA)
+    val closeIconTint = if (isManga) Color(0xFF111111) else Color(0xFFE4E4E7)
+    val trackBgColor = if (isManga) Color(0x28111111) else Color(0x33FFFFFF)
 
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
@@ -432,7 +456,7 @@ fun AgentUpdateOverlayDialog(
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = "Nanti",
-                                        tint = Color(0xFFE4E4E7),
+                                        tint = closeIconTint,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -447,9 +471,9 @@ fun AgentUpdateOverlayDialog(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(if (isManga) 6.dp else 10.dp))
                                     .background(oldVersionBg)
-                                    .border(1.1.dp, oldVersionBorder, RoundedCornerShape(10.dp))
+                                    .border(if (isManga) 1.5.dp else 1.1.dp, oldVersionBorder, RoundedCornerShape(if (isManga) 6.dp else 10.dp))
                                     .padding(horizontal = 10.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -457,13 +481,13 @@ fun AgentUpdateOverlayDialog(
                                     text = "v${BuildConfig.VERSION_NAME}",
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFE4E4E7),
+                                    color = oldVerTextColor,
                                     maxLines = 1
                                 )
                                 Text(
                                     text = "(Versi sebelumnya)",
                                     fontSize = 10.sp,
-                                    color = Color(0xFFA1A1AA),
+                                    color = oldVerSubColor,
                                     maxLines = 1
                                 )
                             }
@@ -562,7 +586,7 @@ fun AgentUpdateOverlayDialog(
                                     Text(
                                         text = line,
                                         fontSize = 12.5.sp,
-                                        color = Color(0xFFF4F4F6),
+                                        color = bodyTextColor,
                                         lineHeight = 17.sp
                                     )
                                 }
@@ -577,7 +601,7 @@ fun AgentUpdateOverlayDialog(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(999.dp)),
                                 color = accentMain,
-                                trackColor = Color(0x33FFFFFF)
+                                trackColor = trackBgColor
                             )
                         }
 
@@ -594,6 +618,8 @@ fun AgentUpdateOverlayDialog(
                                 text = statusText.orEmpty(),
                                 fontSize = 11.5.sp,
                                 color = when {
+                                    isManga && statusText.orEmpty().contains("Gagal", ignoreCase = true) -> Color(0xFF9F1239)
+                                    isManga -> Color(0xFF111111)
                                     isMonoClear -> Color(0xFFE4E4E7)
                                     statusText.orEmpty().contains("Gagal", ignoreCase = true) -> Color(0xFFFCA5A5)
                                     else -> accentMain

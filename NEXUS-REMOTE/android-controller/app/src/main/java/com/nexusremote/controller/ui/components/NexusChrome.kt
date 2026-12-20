@@ -145,11 +145,25 @@ fun GlassSubNavBar(
     modifier: Modifier = Modifier
 ) {
     val cfg = LocalGlassConfig.current
+    val style = cfg.backgroundStyle
+    val isManga = style.isMangaPaper
     val animMs = if (cfg.reducedAnimation) 0 else 220
+    val barRadius = when {
+        isManga -> 6.dp
+        style.isSaitamaComic -> 10.dp
+        style.isConanComic -> 12.dp
+        else -> 22.dp
+    }
+    val tabRadius = when {
+        isManga -> 4.dp
+        style.isSaitamaComic -> 7.dp
+        style.isConanComic -> 8.dp
+        else -> 16.dp
+    }
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        cornerRadiusOverride = 22.dp,
-        accent = cfg.backgroundStyle.primaryGlow
+        cornerRadiusOverride = barRadius,
+        accent = style.primaryGlow
     ) {
         Row(
             modifier = Modifier
@@ -162,73 +176,84 @@ fun GlassSubNavBar(
             tabs.forEach { tab ->
                 val selected = tab.key == selectedKey
                 val fg by animateColorAsState(
-                    targetValue = if (selected) Color.White else NexusColors.TextMuted,
+                    targetValue = when {
+                        isManga && selected -> Color(0xFFFCF8EF)
+                        isManga -> Color(0xFF2E2720)
+                        selected -> Color.White
+                        else -> NexusColors.TextMuted
+                    },
                     animationSpec = tween(animMs),
                     label = "subtab_fg"
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(tabRadius))
                         .then(
                             if (selected) {
-                                Modifier
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = if (cfg.backgroundStyle.isPureClear) 0.24f else 0.28f),
-                                                Color.White.copy(alpha = if (cfg.backgroundStyle.isPureClear) 0.08f else 0.11f),
-                                                Color.White.copy(alpha = if (cfg.backgroundStyle.isPureClear) 0.15f else 0.18f)
+                                if (isManga) {
+                                    Modifier
+                                        .background(Color(0xFF111111))
+                                        .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(tabRadius))
+                                } else {
+                                    Modifier
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (style.isPureClear) 0.24f else 0.28f),
+                                                    Color.White.copy(alpha = if (style.isPureClear) 0.08f else 0.11f),
+                                                    Color.White.copy(alpha = if (style.isPureClear) 0.15f else 0.18f)
+                                                )
                                             )
                                         )
-                                    )
-                                    .border(
-                                        1.1.dp,
-                                        when {
-                                            cfg.backgroundStyle.isPureClear -> Brush.sweepGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.94f),
-                                                    Color(0xFFD4D4D8).copy(alpha = 0.44f),
-                                                    Color.White.copy(alpha = 0.88f),
-                                                    Color(0xFFE4E4E7).copy(alpha = 0.36f),
-                                                    Color.White.copy(alpha = 0.94f)
+                                        .border(
+                                            1.1.dp,
+                                            when {
+                                                style.isPureClear -> Brush.sweepGradient(
+                                                    listOf(
+                                                        Color.White.copy(alpha = 0.94f),
+                                                        Color(0xFFD4D4D8).copy(alpha = 0.44f),
+                                                        Color.White.copy(alpha = 0.88f),
+                                                        Color(0xFFE4E4E7).copy(alpha = 0.36f),
+                                                        Color.White.copy(alpha = 0.94f)
+                                                    )
                                                 )
-                                            )
-                                            cfg.backgroundStyle.isConanComic -> Brush.sweepGradient(
-                                                listOf(
-                                                    Color(0xFFFDE68A).copy(alpha = 0.96f),
-                                                    Color(0xFFFBBF24).copy(alpha = 0.92f),
-                                                    Color(0xFFEF4444).copy(alpha = 0.86f),
-                                                    Color(0xFFFDE68A).copy(alpha = 0.96f)
+                                                style.isConanComic -> Brush.sweepGradient(
+                                                    listOf(
+                                                        Color(0xFFFDE68A).copy(alpha = 0.96f),
+                                                        Color(0xFFFBBF24).copy(alpha = 0.92f),
+                                                        Color(0xFFEF4444).copy(alpha = 0.86f),
+                                                        Color(0xFFFDE68A).copy(alpha = 0.96f)
+                                                    )
                                                 )
-                                            )
-                                            cfg.backgroundStyle.isSaitamaComic -> Brush.sweepGradient(
-                                                listOf(
-                                                    Color(0xFFFACC15).copy(alpha = 0.96f),
-                                                    Color.White.copy(alpha = 0.92f),
-                                                    Color(0xFFEF4444).copy(alpha = 0.88f),
-                                                    Color(0xFFFACC15).copy(alpha = 0.96f)
+                                                style.isSaitamaComic -> Brush.sweepGradient(
+                                                    listOf(
+                                                        Color(0xFFFACC15).copy(alpha = 0.96f),
+                                                        Color.White.copy(alpha = 0.92f),
+                                                        Color(0xFFEF4444).copy(alpha = 0.88f),
+                                                        Color(0xFFFACC15).copy(alpha = 0.96f)
+                                                    )
                                                 )
-                                            )
-                                            cfg.backgroundStyle.isCrimsonLady -> Brush.sweepGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.95f),
-                                                    Color(0xFFF43F5E).copy(alpha = 0.92f),
-                                                    Color(0xFFFCA5A5).copy(alpha = 0.88f),
-                                                    Color.White.copy(alpha = 0.95f)
+                                                style.isCrimsonLady -> Brush.sweepGradient(
+                                                    listOf(
+                                                        Color.White.copy(alpha = 0.95f),
+                                                        Color(0xFFF43F5E).copy(alpha = 0.92f),
+                                                        Color(0xFFFCA5A5).copy(alpha = 0.88f),
+                                                        Color.White.copy(alpha = 0.95f)
+                                                    )
                                                 )
-                                            )
-                                            else -> Brush.sweepGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.96f),
-                                                    Color(0xFF60A5FA).copy(alpha = 0.92f),
-                                                    Color(0xFF38BDF8).copy(alpha = 0.84f),
-                                                    Color(0xFF93C5FD).copy(alpha = 0.88f),
-                                                    Color.White.copy(alpha = 0.96f)
+                                                else -> Brush.sweepGradient(
+                                                    listOf(
+                                                        Color.White.copy(alpha = 0.96f),
+                                                        Color(0xFF60A5FA).copy(alpha = 0.92f),
+                                                        Color(0xFF38BDF8).copy(alpha = 0.84f),
+                                                        Color(0xFF93C5FD).copy(alpha = 0.88f),
+                                                        Color.White.copy(alpha = 0.96f)
+                                                    )
                                                 )
-                                            )
-                                        },
-                                        RoundedCornerShape(16.dp)
-                                    )
+                                            },
+                                            RoundedCornerShape(tabRadius)
+                                        )
+                                }
                             } else Modifier
                         )
                         .clickable { onSelect(tab.key) }
@@ -259,7 +284,20 @@ fun FloatingGlassHeader(
     onOpenSettings: () -> Unit
 ) {
     val cfg = LocalGlassConfig.current
-    val radius = cfg.glassRadius.coerceIn(18f, 28f).dp
+    val style = cfg.backgroundStyle
+    val isManga = style.isMangaPaper
+    val radius = when {
+        isManga -> 6.dp
+        style.isSaitamaComic -> 10.dp
+        style.isConanComic -> 12.dp
+        else -> cfg.glassRadius.coerceIn(18f, 28f).dp
+    }
+    val logoRadius = when {
+        isManga -> 6.dp
+        style.isSaitamaComic -> 8.dp
+        style.isConanComic -> 9.dp
+        else -> 12.dp
+    }
     val animMs = if (cfg.reducedAnimation) 0 else (240f / cfg.animationSpeed).toInt().coerceIn(80, 480)
     val liquidEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
@@ -294,34 +332,35 @@ fun FloatingGlassHeader(
                         modifier = Modifier
                             .size(36.dp)
                             .background(
-                                if (cfg.backgroundStyle.isPureClear) {
-                                    Brush.linearGradient(
+                                when {
+                                    isManga -> Brush.linearGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF0E3CA)))
+                                    style.isPureClear -> Brush.linearGradient(
                                         listOf(
                                             Color.White.copy(alpha = 0.20f),
                                             Color.White.copy(alpha = 0.08f)
                                         )
                                     )
-                                } else {
-                                    Brush.linearGradient(
+                                    else -> Brush.linearGradient(
                                         listOf(
-                                            cfg.backgroundStyle.primaryGlow.copy(alpha = 0.28f),
-                                            cfg.backgroundStyle.secondaryGlow.copy(alpha = 0.24f)
+                                            style.primaryGlow.copy(alpha = 0.28f),
+                                            style.secondaryGlow.copy(alpha = 0.24f)
                                         )
                                     )
                                 },
-                                RoundedCornerShape(12.dp)
+                                RoundedCornerShape(logoRadius)
                             )
                             .border(
-                                1.dp,
+                                if (isManga) 2.dp else 1.dp,
                                 when {
-                                    cfg.backgroundStyle.isPureClear -> Brush.sweepGradient(
+                                    isManga -> Brush.linearGradient(listOf(Color(0xFF111111), Color(0xFF111111)))
+                                    style.isPureClear -> Brush.sweepGradient(
                                         listOf(
                                             Color.White.copy(alpha = 0.84f),
                                             Color(0xFFD4D4D8).copy(alpha = 0.40f),
                                             Color.White.copy(alpha = 0.84f)
                                         )
                                     )
-                                    cfg.backgroundStyle.isConanComic -> Brush.sweepGradient(
+                                    style.isConanComic -> Brush.sweepGradient(
                                         listOf(
                                             Color(0xFFFDE68A).copy(alpha = 0.92f),
                                             Color(0xFFFBBF24).copy(alpha = 0.88f),
@@ -329,7 +368,7 @@ fun FloatingGlassHeader(
                                             Color(0xFFFDE68A).copy(alpha = 0.92f)
                                         )
                                     )
-                                    cfg.backgroundStyle.isSaitamaComic -> Brush.sweepGradient(
+                                    style.isSaitamaComic -> Brush.sweepGradient(
                                         listOf(
                                             Color(0xFFFACC15).copy(alpha = 0.94f),
                                             Color.White.copy(alpha = 0.88f),
@@ -337,7 +376,7 @@ fun FloatingGlassHeader(
                                             Color(0xFFFACC15).copy(alpha = 0.94f)
                                         )
                                     )
-                                    cfg.backgroundStyle.isCrimsonLady -> Brush.sweepGradient(
+                                    style.isCrimsonLady -> Brush.sweepGradient(
                                         listOf(
                                             Color.White.copy(alpha = 0.90f),
                                             Color(0xFFF43F5E).copy(alpha = 0.88f),
@@ -354,7 +393,7 @@ fun FloatingGlassHeader(
                                         )
                                     )
                                 },
-                                RoundedCornerShape(12.dp)
+                                RoundedCornerShape(logoRadius)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -431,7 +470,11 @@ fun FloatingGlassHeader(
                                     .align(Alignment.TopEnd)
                                     .padding(top = 6.dp, end = 6.dp)
                                     .background(
-                                        if (cfg.backgroundStyle.isPureClear) Color.White else NexusColors.RoseAlert,
+                                        when {
+                                            isManga -> Color(0xFF111111)
+                                            style.isPureClear -> Color.White
+                                            else -> NexusColors.RoseAlert
+                                        },
                                         CircleShape
                                     )
                                     .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -441,7 +484,11 @@ fun FloatingGlassHeader(
                                     text = if (unreadCount > 99) "99+" else unreadCount.toString(),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (cfg.backgroundStyle.isPureClear) Color(0xFF090A0D) else Color.White
+                                    color = when {
+                                        isManga -> Color(0xFFFCF8EF)
+                                        style.isPureClear -> Color(0xFF090A0D)
+                                        else -> Color.White
+                                    }
                                 )
                             }
                         }
@@ -471,9 +518,16 @@ fun FloatingLiquidGlassDock(
     onNavigate: (String) -> Unit
 ) {
     val cfg = LocalGlassConfig.current
+    val style = cfg.backgroundStyle
+    val isManga = style.isMangaPaper
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val pillRadius = cfg.glassRadius.coerceIn(24f, 36f).dp
+    val pillRadius = when {
+        isManga -> 6.dp
+        style.isSaitamaComic -> 12.dp
+        style.isConanComic -> 14.dp
+        else -> cfg.glassRadius.coerceIn(24f, 36f).dp
+    }
     val tabCount = NexusDockTabs.size
     val activeIdx = remember(currentRoute) {
         NexusDockTabs.indexOfFirst { it.route == currentRoute }.let { if (it >= 0) it else 0 }
@@ -573,9 +627,14 @@ fun FloatingLiquidGlassDock(
             ) {
                 val slotPx = if (trackWidthPx > 0f) trackWidthPx / tabCount else 0f
                 val slotWidthDp = with(density) { slotPx.toDp() }
-                val lensCornerRadius = (pillRadius - 5.dp).coerceAtLeast(18.dp)
+                val lensCornerRadius = when {
+                    isManga -> 5.dp
+                    style.isSaitamaComic -> 8.dp
+                    style.isConanComic -> 10.dp
+                    else -> (pillRadius - 5.dp).coerceAtLeast(18.dp)
+                }
 
-                // Gelembung Lensa Kaca Basah Kromatik yang meluncur halus di atas rel dock
+                // Gelembung Lensa Kaca Basah Kromatik (atau pil tinta hitam padat pada Manga Kertas Komik)
                 if (slotPx > 1f) {
                     Canvas(
                         modifier = Modifier
@@ -583,13 +642,23 @@ fun FloatingLiquidGlassDock(
                             .width(slotWidthDp)
                             .height(52.dp)
                             .graphicsLayer {
-                                scaleX = lensScaleX
-                                scaleY = lensScaleY
+                                scaleX = if (isManga) 1f else lensScaleX
+                                scaleY = if (isManga) 1f else lensScaleY
                             }
                     ) {
                         val cr = lensCornerRadius.toPx()
                         val w = size.width
                         val h = size.height
+
+                        if (isManga) {
+                            drawRoundRect(
+                                color = Color(0xFF111111),
+                                topLeft = Offset.Zero,
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(cr, cr)
+                            )
+                            return@Canvas
+                        }
 
                         // 1. Inti lensa cembung bening dengan kilau refraksi di tengah
                         drawRoundRect(
@@ -624,28 +693,28 @@ fun FloatingLiquidGlassDock(
                         drawRoundRect(
                             brush = Brush.sweepGradient(
                                 colors = when {
-                                    cfg.backgroundStyle.isPureClear -> listOf(
+                                    style.isPureClear -> listOf(
                                         Color.White.copy(alpha = 0.96f),
                                         Color(0xFFE4E4E7).copy(alpha = 0.44f),
                                         Color.White.copy(alpha = 0.92f),
                                         Color(0xFFD4D4D8).copy(alpha = 0.36f),
                                         Color.White.copy(alpha = 0.96f)
                                     )
-                                    cfg.backgroundStyle.isConanComic -> listOf(
+                                    style.isConanComic -> listOf(
                                         Color(0xFFFDE68A).copy(alpha = 0.98f),
                                         Color(0xFFFBBF24).copy(alpha = 0.92f),
                                         Color(0xFFEF4444).copy(alpha = 0.88f),
                                         Color.White.copy(alpha = 0.88f),
                                         Color(0xFFFDE68A).copy(alpha = 0.98f)
                                     )
-                                    cfg.backgroundStyle.isSaitamaComic -> listOf(
+                                    style.isSaitamaComic -> listOf(
                                         Color(0xFFFACC15).copy(alpha = 0.98f),
                                         Color.White.copy(alpha = 0.94f),
                                         Color(0xFFEF4444).copy(alpha = 0.90f),
                                         Color(0xFFFEF08A).copy(alpha = 0.90f),
                                         Color(0xFFFACC15).copy(alpha = 0.98f)
                                     )
-                                    cfg.backgroundStyle.isCrimsonLady -> listOf(
+                                    style.isCrimsonLady -> listOf(
                                         Color.White.copy(alpha = 0.96f),
                                         Color(0xFFF43F5E).copy(alpha = 0.94f),
                                         Color(0xFFFCA5A5).copy(alpha = 0.88f),
@@ -682,10 +751,11 @@ fun FloatingLiquidGlassDock(
                         val proximity = (1f - abs(floatIdx - idx)).coerceIn(0f, 1f)
                         val highlighted = proximity > 0.45f
                         val scale = if (cfg.reducedAnimation) 1f else 0.95f + proximity * 0.16f
-                        val contentColor = if (highlighted) {
-                            Color.White
-                        } else {
-                            NexusColors.TextMuted.copy(alpha = 0.85f)
+                        val contentColor = when {
+                            isManga && highlighted -> Color(0xFFFCF8EF)
+                            isManga -> Color(0xFF2E2720)
+                            highlighted -> Color.White
+                            else -> NexusColors.TextMuted.copy(alpha = 0.85f)
                         }
                         val interaction = remember { MutableInteractionSource() }
 
@@ -758,6 +828,7 @@ fun NotificationCenterSheet(
 
     val style = LocalGlassConfig.current.backgroundStyle
     val sheetBg = when {
+        style.isMangaPaper -> Color(0xFFFAF2E3)
         style.isPureClear -> Color(0xEC090A0D)
         style.isConanComic -> Color(0xF2120D0A)
         style.isSaitamaComic -> Color(0xF20D0D11)

@@ -16,9 +16,49 @@ export const ThemeBackdrop: React.FC = () => {
   const isConan = style === 'DETEKTIF_CONAN_KOMIK';
   const isSaitama = style === 'SAITAMA_KOMIK';
   const isCrimson = style === 'PUTRI_PITA_MERAH';
+  const isMangaPaper = style === 'MANGA_KERTAS_KOMIK';
 
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
+      {isMangaPaper && (
+        <>
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(155deg, #FBF4E6 0%, #F1E4CD 48%, #E6D5B6 100%)',
+            }}
+          />
+          <div
+            className="absolute inset-0 opacity-35"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(17,17,17,0.22) 1px, transparent 1.25px)',
+              backgroundSize: '14px 14px',
+            }}
+          />
+          {/* Subtle manga halftone shading at corners */}
+          <div
+            className="absolute -top-6 -right-6 w-64 h-64 opacity-20"
+            style={{
+              backgroundImage: 'radial-gradient(#111111 2px, transparent 2.4px)',
+              backgroundSize: '8px 8px',
+              maskImage: 'radial-gradient(circle at 100% 0%, #000 18%, transparent 72%)',
+              WebkitMaskImage: 'radial-gradient(circle at 100% 0%, #000 18%, transparent 72%)',
+            }}
+          />
+          <div
+            className="absolute -bottom-6 -left-6 w-64 h-64 opacity-20"
+            style={{
+              backgroundImage: 'radial-gradient(#111111 2px, transparent 2.4px)',
+              backgroundSize: '8px 8px',
+              maskImage: 'radial-gradient(circle at 0% 100%, #000 18%, transparent 72%)',
+              WebkitMaskImage: 'radial-gradient(circle at 0% 100%, #000 18%, transparent 72%)',
+            }}
+          />
+          <div className="absolute inset-2 sm:inset-3 border-2 border-[#111111]/20 pointer-events-none" />
+        </>
+      )}
       {isAnime && (
         <>
           <img

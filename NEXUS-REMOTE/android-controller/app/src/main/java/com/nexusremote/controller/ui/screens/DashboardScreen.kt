@@ -334,276 +334,332 @@ fun DashboardScreen(
         if (activePanel == "overview") {
             // Hero Greeting & Status Koneksi
             item {
+                val isManga = cfg.backgroundStyle.isMangaPaper
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     accent = cfg.backgroundStyle.primaryGlow
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (isManga) {
+                            // Panel potret Saitama jas vintage sepia di sudut kanan-atas kartu hero
+                            Image(
+                                painter = painterResource(id = R.drawable.nexus_theme_saitama_suit),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(width = 132.dp, height = 104.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(1.5.dp, Color(0xFF111111), RoundedCornerShape(4.dp))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(width = 132.dp, height = 104.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xD8FCF8EF),
+                                                Color(0x50F6ECDA),
+                                                Color(0x18F4E9D4)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .background(
+                                                when {
+                                                    isManga -> Brush.linearGradient(
+                                                        listOf(Color(0xFFFCF8EF), Color(0xFFF0E3CA))
+                                                    )
+                                                    cfg.backgroundStyle.isCobaltLiquid -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color(0xFF60A5FA).copy(alpha = 0.55f),
+                                                            Color(0xFF1D4ED8).copy(alpha = 0.45f)
+                                                        )
+                                                    )
+                                                    cfg.backgroundStyle.isConanComic -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color(0xFFFBBF24).copy(alpha = 0.42f),
+                                                            Color(0xFFEF4444).copy(alpha = 0.36f)
+                                                        )
+                                                    )
+                                                    cfg.backgroundStyle.isSaitamaComic -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color(0xFFFACC15).copy(alpha = 0.48f),
+                                                            Color(0xFFEF4444).copy(alpha = 0.36f)
+                                                        )
+                                                    )
+                                                    cfg.backgroundStyle.isCrimsonLady -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color(0xFFF43F5E).copy(alpha = 0.50f),
+                                                            Color(0xFF881337).copy(alpha = 0.48f)
+                                                        )
+                                                    )
+                                                    cfg.backgroundStyle.isAnimeDark -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.24f),
+                                                            Color.White.copy(alpha = 0.08f)
+                                                        )
+                                                    )
+                                                    else -> Brush.linearGradient(
+                                                        listOf(
+                                                            Color.White.copy(alpha = 0.20f),
+                                                            Color.White.copy(alpha = 0.06f)
+                                                        )
+                                                    )
+                                                },
+                                                RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                            )
+                                            .border(
+                                                if (isManga) 2.dp else 1.dp,
+                                                when {
+                                                    isManga -> Color(0xFF111111)
+                                                    cfg.backgroundStyle.isCobaltLiquid -> Color(0xCC93C5FD)
+                                                    cfg.backgroundStyle.isConanComic -> Color(0xCCFBBF24)
+                                                    cfg.backgroundStyle.isSaitamaComic -> Color(0xCCFACC15)
+                                                    cfg.backgroundStyle.isCrimsonLady -> Color(0xCCF43F5E)
+                                                    else -> Color.White.copy(alpha = 0.72f)
+                                                },
+                                                RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shield,
+                                            contentDescription = null,
+                                            tint = if (isManga) Color(0xFF111111) else Color.White
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = greeting,
+                                            fontSize = 12.sp,
+                                            color = if (cfg.backgroundStyle.isCobaltLiquid) Color(0xFFDBEAFE) else NexusColors.TextMuted,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontStyle = if (isManga) FontStyle.Italic else FontStyle.Normal
+                                        )
+                                        Text(
+                                            text = "NEXUS REMOTE",
+                                            fontSize = 19.sp,
+                                            fontWeight = if (isManga || cfg.backgroundStyle.isSaitamaComic) FontWeight.Black else FontWeight.Bold,
+                                            fontStyle = if (isManga || cfg.backgroundStyle.isSaitamaComic) FontStyle.Italic else FontStyle.Normal,
+                                            color = NexusColors.TextPrimary
+                                        )
+                                    }
+                                }
+
+                                val statusDotColor = when {
+                                    !wsConnected -> NexusColors.AmberWarn
+                                    isManga -> Color(0xFF0F5132)
+                                    cfg.backgroundStyle.isPureClear && !cfg.backgroundStyle.isAnimeDark -> Color(0xFFFAFAFA)
+                                    else -> Color(0xFF22C55E)
+                                }
+                                Row(
                                     modifier = Modifier
-                                        .size(42.dp)
                                         .background(
                                             when {
-                                                cfg.backgroundStyle.isCobaltLiquid -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color(0xFF60A5FA).copy(alpha = 0.55f),
-                                                        Color(0xFF1D4ED8).copy(alpha = 0.45f)
-                                                    )
-                                                )
-                                                cfg.backgroundStyle.isConanComic -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color(0xFFFBBF24).copy(alpha = 0.42f),
-                                                        Color(0xFFEF4444).copy(alpha = 0.36f)
-                                                    )
-                                                )
-                                                cfg.backgroundStyle.isSaitamaComic -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color(0xFFFACC15).copy(alpha = 0.48f),
-                                                        Color(0xFFEF4444).copy(alpha = 0.36f)
-                                                    )
-                                                )
-                                                cfg.backgroundStyle.isCrimsonLady -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color(0xFFF43F5E).copy(alpha = 0.50f),
-                                                        Color(0xFF881337).copy(alpha = 0.48f)
-                                                    )
-                                                )
-                                                cfg.backgroundStyle.isAnimeDark -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color.White.copy(alpha = 0.24f),
-                                                        Color.White.copy(alpha = 0.08f)
-                                                    )
-                                                )
-                                                else -> Brush.linearGradient(
-                                                    listOf(
-                                                        Color.White.copy(alpha = 0.20f),
-                                                        Color.White.copy(alpha = 0.06f)
-                                                    )
-                                                )
+                                                isManga -> Color(0xFFFCF8EF)
+                                                cfg.backgroundStyle.isCobaltLiquid -> Color(0x281D4ED8)
+                                                cfg.backgroundStyle.isCrimsonLady -> Color(0x309F1239)
+                                                else -> Color.White.copy(alpha = 0.08f)
                                             },
-                                            RoundedCornerShape(14.dp)
+                                            RoundedCornerShape(if (isManga) 6.dp else 999.dp)
                                         )
                                         .border(
-                                            1.dp,
+                                            if (isManga) 1.5.dp else 1.dp,
                                             when {
-                                                cfg.backgroundStyle.isCobaltLiquid -> Color(0xCC93C5FD)
-                                                cfg.backgroundStyle.isConanComic -> Color(0xCCFBBF24)
-                                                cfg.backgroundStyle.isSaitamaComic -> Color(0xCCFACC15)
-                                                cfg.backgroundStyle.isCrimsonLady -> Color(0xCCF43F5E)
-                                                else -> Color.White.copy(alpha = 0.72f)
+                                                isManga -> Color(0xFF111111)
+                                                cfg.backgroundStyle.isCobaltLiquid -> Color(0x6693C5FD)
+                                                cfg.backgroundStyle.isConanComic -> Color(0x70FBBF24)
+                                                cfg.backgroundStyle.isSaitamaComic -> Color(0x75FACC15)
+                                                cfg.backgroundStyle.isCrimsonLady -> Color(0x70F43F5E)
+                                                else -> Color.White.copy(alpha = 0.35f)
                                             },
-                                            RoundedCornerShape(14.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
+                                            RoundedCornerShape(if (isManga) 6.dp else 999.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Shield,
-                                        contentDescription = null,
-                                        tint = Color.White
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = greeting,
-                                        fontSize = 12.sp,
-                                        color = if (cfg.backgroundStyle.isCobaltLiquid) Color(0xFFDBEAFE) else NexusColors.TextMuted,
-                                        fontWeight = FontWeight.SemiBold
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .background(statusDotColor, CircleShape)
                                     )
                                     Text(
-                                        text = "NEXUS REMOTE",
-                                        fontSize = 19.sp,
+                                        text = if (wsConnected) "Langsung" else "Menyambung",
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = NexusColors.TextPrimary
                                     )
                                 }
                             }
 
-                            val statusDotColor = when {
-                                !wsConnected -> NexusColors.AmberWarn
-                                cfg.backgroundStyle.isPureClear && !cfg.backgroundStyle.isAnimeDark -> Color(0xFFFAFAFA)
-                                else -> Color(0xFF22C55E)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(NexusColors.InnerSurface, RoundedCornerShape(if (isManga) 6.dp else 12.dp))
+                                    .border(
+                                        if (isManga) 1.5.dp else 0.9.dp,
+                                        if (isManga) Color(0xFF111111) else Color.White.copy(alpha = 0.28f),
+                                        RoundedCornerShape(if (isManga) 6.dp else 12.dp)
+                                    )
+                                    .clickable { onNavigate(NexusRoutes.SETTINGS) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = NexusColors.TextPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Tema: ${cfg.backgroundStyle.label} - ${(cfg.glassTransparency * 100).toInt()}%",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NexusColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Ubah Tema",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = NexusColors.TextPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SummaryStatPill(
+                                    label = "Perangkat Aktif",
+                                    value = "$onlineCount / ${devices.size}",
+                                    color = NexusColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SummaryStatPill(
+                                    label = "Terkunci Aktif",
+                                    value = "$confirmedLockedTotal",
+                                    color = NexusColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (issueLockTotal > 0) {
+                                    SummaryStatPill(
+                                        label = "Tertunda/Gagal",
+                                        value = "$issueLockTotal",
+                                        color = NexusColors.AmberWarn,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            val ctaShapeRadius = when {
+                                isManga -> 6.dp
+                                cfg.backgroundStyle.isSaitamaComic -> 8.dp
+                                cfg.backgroundStyle.isConanComic -> 10.dp
+                                else -> 14.dp
+                            }
+                            val primaryCtaBrush = when {
+                                isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF1E1A16)))
+                                cfg.backgroundStyle.isAnimeDark -> Brush.horizontalGradient(
+                                    listOf(Color(0xFFF4F4F5), Color(0xFFD4D4D8), Color(0xFFE4E4E7))
+                                )
+                                cfg.backgroundStyle.isConanComic -> Brush.horizontalGradient(
+                                    listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFF59E0B))
+                                )
+                                cfg.backgroundStyle.isSaitamaComic -> Brush.horizontalGradient(
+                                    listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEAB308))
+                                )
+                                cfg.backgroundStyle.isCrimsonLady -> Brush.horizontalGradient(
+                                    listOf(Color(0xFFF43F5E), Color(0xFFE11D48), Color(0xFF9F1239))
+                                )
+                                cfg.backgroundStyle.isCobaltLiquid -> Brush.horizontalGradient(
+                                    listOf(Color(0xFF60A5FA), Color(0xFF3B82F6), Color(0xFF2563EB))
+                                )
+                                else -> Brush.horizontalGradient(
+                                    listOf(Color(0x2EFFFFFF), Color(0x16FFFFFF), Color(0x28FFFFFF))
+                                )
+                            }
+                            val primaryCtaContentColor = when {
+                                isManga -> Color(0xFFFCF8EF)
+                                cfg.backgroundStyle.isAnimeDark ||
+                                    cfg.backgroundStyle.isConanComic ||
+                                    cfg.backgroundStyle.isSaitamaComic -> Color(0xFF090A0D)
+                                else -> Color.White
                             }
                             Row(
                                 modifier = Modifier
-                                    .background(
-                                        when {
-                                            cfg.backgroundStyle.isCobaltLiquid -> Color(0x281D4ED8)
-                                            cfg.backgroundStyle.isCrimsonLady -> Color(0x309F1239)
-                                            else -> Color.White.copy(alpha = 0.08f)
-                                        },
-                                        RoundedCornerShape(999.dp)
-                                    )
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(ctaShapeRadius))
+                                    .background(primaryCtaBrush)
                                     .border(
-                                        1.dp,
+                                        if (isManga || cfg.backgroundStyle.isSaitamaComic) 2.dp else 1.1.dp,
                                         when {
-                                            cfg.backgroundStyle.isCobaltLiquid -> Color(0x6693C5FD)
-                                            cfg.backgroundStyle.isConanComic -> Color(0x70FBBF24)
-                                            cfg.backgroundStyle.isSaitamaComic -> Color(0x75FACC15)
-                                            cfg.backgroundStyle.isCrimsonLady -> Color(0x70F43F5E)
-                                            else -> Color.White.copy(alpha = 0.35f)
+                                            isManga -> Color(0xFF111111)
+                                            cfg.backgroundStyle.isCobaltLiquid -> Color(0xCCDBEAFE)
+                                            cfg.backgroundStyle.isConanComic -> Color(0xFFFEF3C7)
+                                            cfg.backgroundStyle.isSaitamaComic -> Color(0xFF09090B)
+                                            cfg.backgroundStyle.isCrimsonLady -> Color(0xCCFECDD3)
+                                            cfg.backgroundStyle.isAnimeDark -> Color.White.copy(alpha = 0.85f)
+                                            else -> Color.White.copy(alpha = 0.58f)
                                         },
-                                        RoundedCornerShape(999.dp)
+                                        RoundedCornerShape(ctaShapeRadius)
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    .clickable {
+                                        onRequestAddDevice()
+                                        onNavigate(NexusRoutes.DEVICE_MANAGER)
+                                    }
+                                    .padding(vertical = 11.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .background(statusDotColor, CircleShape)
-                                )
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = primaryCtaContentColor, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (wsConnected) "Langsung" else "Menyambung",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NexusColors.TextPrimary
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
-                                .border(0.9.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                                .clickable { onNavigate(NexusRoutes.SETTINGS) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Tema: ${cfg.backgroundStyle.label} - ${(cfg.glassTransparency * 100).toInt()}%",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NexusColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Ubah Tema",
-                                    fontSize = 11.sp,
+                                    text = "Pasangkan HP Target Baru",
                                     fontWeight = FontWeight.Bold,
-                                    color = NexusColors.TextPrimary
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = NexusColors.TextPrimary,
-                                    modifier = Modifier.size(15.dp)
+                                    fontSize = 13.5.sp,
+                                    color = primaryCtaContentColor
                                 )
                             }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            SummaryStatPill(
-                                label = "Perangkat Aktif",
-                                value = "$onlineCount / ${devices.size}",
-                                color = Color.White,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SummaryStatPill(
-                                label = "Terkunci Aktif",
-                                value = "$confirmedLockedTotal",
-                                color = Color.White,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (issueLockTotal > 0) {
-                                SummaryStatPill(
-                                    label = "Tertunda/Gagal",
-                                    value = "$issueLockTotal",
-                                    color = NexusColors.AmberWarn,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        val primaryCtaBrush = when {
-                            cfg.backgroundStyle.isAnimeDark -> Brush.horizontalGradient(
-                                listOf(Color(0xFFF4F4F5), Color(0xFFD4D4D8), Color(0xFFE4E4E7))
-                            )
-                            cfg.backgroundStyle.isConanComic -> Brush.horizontalGradient(
-                                listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFF59E0B))
-                            )
-                            cfg.backgroundStyle.isSaitamaComic -> Brush.horizontalGradient(
-                                listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEAB308))
-                            )
-                            cfg.backgroundStyle.isCrimsonLady -> Brush.horizontalGradient(
-                                listOf(Color(0xFFF43F5E), Color(0xFFE11D48), Color(0xFF9F1239))
-                            )
-                            cfg.backgroundStyle.isCobaltLiquid -> Brush.horizontalGradient(
-                                listOf(Color(0xFF60A5FA), Color(0xFF3B82F6), Color(0xFF2563EB))
-                            )
-                            else -> Brush.horizontalGradient(
-                                listOf(Color(0x2EFFFFFF), Color(0x16FFFFFF), Color(0x28FFFFFF))
-                            )
-                        }
-                        val primaryCtaContentColor = if (
-                            cfg.backgroundStyle.isAnimeDark ||
-                            cfg.backgroundStyle.isConanComic ||
-                            cfg.backgroundStyle.isSaitamaComic
-                        ) Color(0xFF090A0D) else Color.White
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(primaryCtaBrush)
-                                .border(
-                                    1.1.dp,
-                                    when {
-                                        cfg.backgroundStyle.isCobaltLiquid -> Color(0xCCDBEAFE)
-                                        cfg.backgroundStyle.isConanComic -> Color(0xFFFEF3C7)
-                                        cfg.backgroundStyle.isSaitamaComic -> Color(0xFF09090B)
-                                        cfg.backgroundStyle.isCrimsonLady -> Color(0xCCFECDD3)
-                                        cfg.backgroundStyle.isAnimeDark -> Color.White.copy(alpha = 0.85f)
-                                        else -> Color.White.copy(alpha = 0.58f)
-                                    },
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onRequestAddDevice()
-                                    onNavigate(NexusRoutes.DEVICE_MANAGER)
-                                }
-                                .padding(vertical = 11.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = primaryCtaContentColor, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Pasangkan HP Target Baru",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.5.sp,
-                                color = primaryCtaContentColor
-                            )
                         }
                     }
                 }
@@ -691,6 +747,9 @@ fun DashboardScreen(
                                 color = NexusColors.TextMuted
                             )
                             val reconnectBrush = when {
+                                cfg.backgroundStyle.isMangaPaper -> Brush.horizontalGradient(
+                                    listOf(Color(0xFFF6ECDA), Color(0xFFEDE0C7))
+                                )
                                 cfg.backgroundStyle.isAnimeDark -> Brush.horizontalGradient(
                                     listOf(Color(0xFFF4F4F5), Color(0xFFD4D4D8))
                                 )
@@ -711,26 +770,28 @@ fun DashboardScreen(
                                 )
                             }
                             val reconnectFg = if (
+                                cfg.backgroundStyle.isMangaPaper ||
                                 cfg.backgroundStyle.isAnimeDark ||
                                 cfg.backgroundStyle.isCobaltLiquid ||
                                 cfg.backgroundStyle.isConanComic ||
                                 cfg.backgroundStyle.isSaitamaComic
-                            ) Color(0xFF090A0D) else Color.White
+                            ) Color(0xFF111111) else Color.White
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(if (cfg.backgroundStyle.isMangaPaper) 6.dp else 12.dp))
                                     .background(reconnectBrush)
                                     .border(
-                                        1.dp,
+                                        if (cfg.backgroundStyle.isMangaPaper) 2.dp else 1.dp,
                                         when {
+                                            cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
                                             cfg.backgroundStyle.isCobaltLiquid -> Color.White.copy(alpha = 0.85f)
                                             cfg.backgroundStyle.isConanComic -> Color(0xFFFEF3C7)
                                             cfg.backgroundStyle.isSaitamaComic -> Color(0xFF09090B)
                                             cfg.backgroundStyle.isCrimsonLady -> Color(0xCCFECDD3)
                                             else -> Color.White.copy(alpha = 0.55f)
                                         },
-                                        RoundedCornerShape(12.dp)
+                                        RoundedCornerShape(if (cfg.backgroundStyle.isMangaPaper) 6.dp else 12.dp)
                                     )
                                     .clickable(enabled = !isReconnecting) { onReconnectDevice(selectedDevice.id) }
                                     .padding(vertical = 10.dp),
@@ -757,7 +818,7 @@ fun DashboardScreen(
 
             // Quick Actions & Shortcuts
             item {
-                val isComicSlash = cfg.backgroundStyle.isAnimeDark || cfg.backgroundStyle.isSaitamaComic
+                val isComicSlash = cfg.backgroundStyle.isAnimeDark || cfg.backgroundStyle.isSaitamaComic || cfg.backgroundStyle.isMangaPaper
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -785,7 +846,7 @@ fun DashboardScreen(
                         Text(
                             text = "Menu Cepat & Pintasan",
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Black,
                             fontStyle = if (isComicSlash) FontStyle.Italic else FontStyle.Normal,
                             color = NexusColors.TextPrimary
                         )
@@ -795,7 +856,11 @@ fun DashboardScreen(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Black,
                                 fontStyle = FontStyle.Italic,
-                                color = if (cfg.backgroundStyle.isSaitamaComic) Color(0xFFFACC15) else Color.White.copy(alpha = 0.85f)
+                                color = when {
+                                    cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
+                                    cfg.backgroundStyle.isSaitamaComic -> Color(0xFFFACC15)
+                                    else -> Color.White.copy(alpha = 0.85f)
+                                }
                             )
                         }
                     }
@@ -805,7 +870,11 @@ fun DashboardScreen(
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black,
                             fontStyle = FontStyle.Italic,
-                            color = if (cfg.backgroundStyle.isSaitamaComic) Color(0xFFFACC15) else Color.White.copy(alpha = 0.92f)
+                            color = when {
+                                cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
+                                cfg.backgroundStyle.isSaitamaComic -> Color(0xFFFACC15)
+                                else -> Color.White.copy(alpha = 0.92f)
+                            }
                         )
                     }
                 }
@@ -998,7 +1067,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "Izin Aksesibilitas belum aktif di Agen (${if (failedCount > 0) "$failedCount gagal kunci" else "Force Close nonaktif"})",
                                     fontSize = 11.sp,
-                                    color = Color(0xFFFDA4AF)
+                                    color = NexusColors.RoseAlert
                                 )
                             }
                         }
@@ -1163,10 +1232,15 @@ private fun SummaryStatPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val isManga = LocalGlassConfig.current.backgroundStyle.isMangaPaper
     Column(
         modifier = modifier
-            .background(NexusColors.InnerSurface, RoundedCornerShape(14.dp))
-            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .background(NexusColors.InnerSurface, RoundedCornerShape(if (isManga) 6.dp else 14.dp))
+            .border(
+                if (isManga) 1.6.dp else 1.dp,
+                if (isManga) Color(0xFF111111) else color.copy(alpha = 0.28f),
+                RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -1186,7 +1260,15 @@ private fun QuickActionTile(
 ) {
     val cfg = LocalGlassConfig.current
     val style = cfg.backgroundStyle
+    val isManga = style.isMangaPaper
+    val iconRadius = when {
+        isManga -> 5.dp
+        style.isSaitamaComic -> 7.dp
+        style.isConanComic -> 8.dp
+        else -> 10.dp
+    }
     val iconBoxBg = when {
+        isManga -> Brush.linearGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF0E3CA)))
         style.isCobaltLiquid -> Brush.linearGradient(listOf(Color(0xFF60A5FA).copy(alpha = 0.56f), Color(0xFF1D4ED8).copy(alpha = 0.45f)))
         style.isConanComic -> Brush.linearGradient(listOf(Color(0xFFFBBF24).copy(alpha = 0.42f), Color(0xFFEF4444).copy(alpha = 0.36f)))
         style.isSaitamaComic -> Brush.linearGradient(listOf(Color(0xFFFACC15).copy(alpha = 0.45f), Color(0xFFEF4444).copy(alpha = 0.34f)))
@@ -1194,6 +1276,7 @@ private fun QuickActionTile(
         else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)))
     }
     val iconBoxBorder = when {
+        isManga -> Color(0xFF111111)
         style.isCobaltLiquid -> Color(0xCC93C5FD)
         style.isConanComic -> Color(0xCCFBBF24)
         style.isSaitamaComic -> Color(0xCCFACC15)
@@ -1219,11 +1302,11 @@ private fun QuickActionTile(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .background(iconBoxBg, RoundedCornerShape(10.dp))
-                        .border(1.dp, iconBoxBorder, RoundedCornerShape(10.dp)),
+                        .background(iconBoxBg, RoundedCornerShape(iconRadius))
+                        .border(if (isManga) 2.dp else 1.dp, iconBoxBorder, RoundedCornerShape(iconRadius)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(icon, contentDescription = null, tint = if (isManga) Color(0xFF111111) else Color.White, modifier = Modifier.size(18.dp))
                 }
                 Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, fontSize = 11.sp, color = NexusColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

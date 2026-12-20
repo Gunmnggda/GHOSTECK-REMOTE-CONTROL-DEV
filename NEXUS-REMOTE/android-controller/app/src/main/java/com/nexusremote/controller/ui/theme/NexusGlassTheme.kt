@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -65,8 +67,12 @@ object NexusColors {
     val IsCrimsonLady: Boolean
         @Composable get() = LocalGlassConfig.current.backgroundStyle.isCrimsonLady
 
+    val IsMangaPaper: Boolean
+        @Composable get() = LocalGlassConfig.current.backgroundStyle.isMangaPaper
+
     val CanvasDeep: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFFFCF8EF)
             IsCobaltLiquid -> Color(0xFF030A1C)
             IsConanComic -> Color(0xFF0D0A08)
             IsSaitamaComic -> Color(0xFF09090C)
@@ -77,6 +83,7 @@ object NexusColors {
 
     val GlassSurfaceTop: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFFFCF8EF)
             IsCobaltLiquid -> Color(0x52164296)
             IsConanComic -> Color(0x8E1E1712)
             IsSaitamaComic -> Color(0x94191920)
@@ -87,6 +94,7 @@ object NexusColors {
 
     val GlassSurfaceBottom: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFFF4E9D4)
             IsCobaltLiquid -> Color(0x40071842)
             IsConanComic -> Color(0x9C0B0806)
             IsSaitamaComic -> Color(0xA407070A)
@@ -97,6 +105,7 @@ object NexusColors {
 
     val InnerSurface: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFFF0E3CA)
             IsCobaltLiquid -> Color(0x36103278)
             IsConanComic -> Color(0x6C1A1410)
             IsSaitamaComic -> Color(0x6E141419)
@@ -107,6 +116,7 @@ object NexusColors {
 
     val GlassBorder: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF111111)
             IsCobaltLiquid -> Color(0x7893C5FD)
             IsConanComic -> Color(0x88FBBF24)
             IsSaitamaComic -> Color(0x8CFACC15)
@@ -116,6 +126,7 @@ object NexusColors {
 
     val CyanAccent: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF111111)
             IsCobaltLiquid -> Color(0xFF93C5FD)
             IsConanComic -> Color(0xFFFBBF24)
             IsSaitamaComic -> Color(0xFFFACC15)
@@ -125,6 +136,7 @@ object NexusColors {
 
     val BlueAccent: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF2E2720)
             IsCobaltLiquid -> Color(0xFF60A5FA)
             IsConanComic -> Color(0xFFEF4444)
             IsSaitamaComic -> Color(0xFFEF4444)
@@ -134,6 +146,7 @@ object NexusColors {
 
     val VioletAccent: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF544738)
             IsCobaltLiquid -> Color(0xFF38BDF8)
             IsConanComic -> Color(0xFFFDE68A)
             IsSaitamaComic -> Color(0xFFFEF08A)
@@ -143,6 +156,7 @@ object NexusColors {
 
     val EmeraldOk: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF0F5132)
             IsCobaltLiquid -> Color(0xFF34D399)
             IsAnimeDark || IsConanComic || IsSaitamaComic || IsCrimsonLady -> Color(0xFF22C55E)
             else -> Color(0xFFFAFAFA)
@@ -150,6 +164,7 @@ object NexusColors {
 
     val AmberWarn: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF9A3412)
             IsCobaltLiquid -> Color(0xFF93C5FD)
             IsConanComic -> Color(0xFFF59E0B)
             IsSaitamaComic -> Color(0xFFFACC15)
@@ -159,15 +174,17 @@ object NexusColors {
 
     val RoseAlert: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF9F1239)
             IsCobaltLiquid || IsConanComic || IsSaitamaComic || IsCrimsonLady -> Color(0xFFFB7185)
             else -> Color(0xFFE4E4E7)
         }
 
     val TextPrimary: Color
-        @Composable get() = Color(0xFFFAFAFA)
+        @Composable get() = if (IsMangaPaper) Color(0xFF111111) else Color(0xFFFAFAFA)
 
     val TextMuted: Color
         @Composable get() = when {
+            IsMangaPaper -> Color(0xFF544738)
             IsCobaltLiquid -> Color(0xFFCBD5E1)
             IsConanComic -> Color(0xFFD6CBC0)
             IsCrimsonLady -> Color(0xFFE2C9D0)
@@ -264,6 +281,25 @@ private val PureClearGlassPalette = darkColorScheme(
     outline = Color(0x52FFFFFF)
 )
 
+private val MangaPaperColorScheme = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color(0xFFFCF8EF),
+    primaryContainer = Color(0xFFEDE0C7),
+    onPrimaryContainer = Color(0xFF111111),
+    secondary = Color(0xFF2E2720),
+    onSecondary = Color(0xFFFCF8EF),
+    secondaryContainer = Color(0xFFF0E3CA),
+    onSecondaryContainer = Color(0xFF111111),
+    tertiary = Color(0xFF544738),
+    background = Color(0xFFF3E9D8),
+    surface = Color(0xFFFCF8EF),
+    surfaceVariant = Color(0xFFF0E3CA),
+    onBackground = Color(0xFF111111),
+    onSurface = Color(0xFF111111),
+    onSurfaceVariant = Color(0xFF544738),
+    outline = Color(0xFF111111)
+)
+
 @Composable
 fun NexusGlassTheme(
     glassConfig: NexusGlassConfig = NexusGlassConfig(),
@@ -271,6 +307,7 @@ fun NexusGlassTheme(
 ) {
     val style = glassConfig.backgroundStyle
     val palette = when {
+        style.isMangaPaper -> MangaPaperColorScheme
         style.isCobaltLiquid -> CobaltLiquidPalette
         style.isConanComic -> ConanComicPalette
         style.isSaitamaComic -> SaitamaComicPalette
@@ -297,6 +334,7 @@ fun GlassBackgroundCanvas(
     val isConanComic = style.isConanComic
     val isSaitamaComic = style.isSaitamaComic
     val isCrimsonLady = style.isCrimsonLady
+    val isMangaPaper = style.isMangaPaper
 
     val glowAlpha = if (isCobaltLiquid || isConanComic || isSaitamaComic || isCrimsonLady) {
         (0.14f + cfg.glowIntensity * 0.24f).coerceIn(0f, 0.42f)
@@ -334,6 +372,54 @@ fun GlassBackgroundCanvas(
             )
     ) {
         when {
+            isMangaPaper -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    // Halus titik kertas koran vintage di seluruh halaman
+                    val step = 18.dp.toPx()
+                    var y = step * 0.5f
+                    while (y < h) {
+                        var x = step * 0.5f
+                        while (x < w) {
+                            drawCircle(
+                                color = Color(0x14111111),
+                                radius = 0.85.dp.toPx(),
+                                center = Offset(x, y)
+                            )
+                            x += step
+                        }
+                        y += step
+                    }
+                    // Cluster halftone sudut komik kiri-atas dan kanan-bawah
+                    val cornerStep = 9.dp.toPx()
+                    for (r in 0..7) {
+                        for (c in 0..9) {
+                            val falloff = (1f - (r + c) / 14f).coerceAtLeast(0f)
+                            if (falloff > 0.08f) {
+                                drawCircle(
+                                    color = Color(0xFF111111).copy(alpha = 0.12f * falloff),
+                                    radius = (1.1f + falloff * 1.4f).dp.toPx(),
+                                    center = Offset(10.dp.toPx() + c * cornerStep, 10.dp.toPx() + r * cornerStep)
+                                )
+                                drawCircle(
+                                    color = Color(0xFF111111).copy(alpha = 0.14f * falloff),
+                                    radius = (1.1f + falloff * 1.5f).dp.toPx(),
+                                    center = Offset(w - 10.dp.toPx() - c * cornerStep, h - 10.dp.toPx() - r * cornerStep)
+                                )
+                            }
+                        }
+                    }
+                    // Garis bingkai tinta tipis halaman komik
+                    drawRect(
+                        color = Color(0x1F111111),
+                        topLeft = Offset(5.dp.toPx(), 5.dp.toPx()),
+                        size = Size((w - 10.dp.toPx()).coerceAtLeast(1f), (h - 10.dp.toPx()).coerceAtLeast(1f)),
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
+
             isAnimeDark -> {
                 Image(
                     painter = painterResource(id = R.drawable.nexus_theme_anime_bg),
@@ -501,7 +587,7 @@ fun GlassBackgroundCanvas(
             }
         }
 
-        if (cfg.glowIntensity > 0.02f && !style.hasHeroShowcase) {
+        if (cfg.glowIntensity > 0.02f && !style.hasHeroShowcase && !isMangaPaper) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -537,7 +623,17 @@ fun GlassCard(
     val isConanComic = style.isConanComic
     val isSaitamaComic = style.isSaitamaComic
     val isCrimsonLady = style.isCrimsonLady
-    val radius = cornerRadiusOverride ?: cfg.glassRadius.dp
+    val isMangaPaper = style.isMangaPaper
+    val hasHalftone = style.hasComicHalftone
+
+    val radius = when {
+        isMangaPaper -> (cornerRadiusOverride?.coerceAtMost(8.dp) ?: 6.dp)
+        isSaitamaComic -> (cornerRadiusOverride?.coerceAtMost(12.dp) ?: 10.dp)
+        isConanComic -> (cornerRadiusOverride?.coerceAtMost(14.dp) ?: 12.dp)
+        isAnimeDark -> (cornerRadiusOverride ?: (cfg.glassRadius - 6f).coerceIn(10f, 20f).dp)
+        isCrimsonLady -> (cornerRadiusOverride ?: (cfg.glassRadius + 4f).coerceIn(22f, 34f).dp)
+        else -> cornerRadiusOverride ?: cfg.glassRadius.dp
+    }
     val shape = RoundedCornerShape(radius)
 
     val clarity = cfg.glassTransparency.coerceIn(0.15f, 0.95f)
@@ -549,6 +645,12 @@ fun GlassCard(
     }
 
     val cardFillBrush = when {
+        isMangaPaper -> {
+            Brush.verticalGradient(
+                colors = listOf(Color(0xFFFCF8EF), Color(0xFFF6ECDA), Color(0xFFF1E3C9))
+            )
+        }
+
         isAnimeDark -> {
             val baseAlpha = ((1f - clarity) * 0.34f + 0.46f).coerceIn(0.42f, 0.82f)
             Brush.linearGradient(
@@ -619,6 +721,8 @@ fun GlassCard(
     }
 
     val borderColors = when {
+        isMangaPaper -> listOf(Color(0xFF111111), Color(0xFF111111))
+
         isCobaltLiquid -> listOf(
             Color.White.copy(alpha = (rimOpacity * 1.45f).coerceIn(0.32f, 0.96f)),
             Color(0xFF60A5FA).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.28f, 0.88f)),
@@ -636,11 +740,11 @@ fun GlassCard(
         )
 
         isSaitamaComic -> listOf(
-            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.70f).coerceIn(0.48f, 0.98f)),
-            Color.White.copy(alpha = (rimOpacity * 1.40f).coerceIn(0.38f, 0.92f)),
-            Color(0xFFEF4444).copy(alpha = (rimOpacity * 1.35f).coerceIn(0.34f, 0.88f)),
-            Color(0xFFFEF08A).copy(alpha = (rimOpacity * 1.20f).coerceIn(0.32f, 0.84f)),
-            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.70f).coerceIn(0.48f, 0.98f))
+            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f)),
+            Color.White.copy(alpha = (rimOpacity * 1.45f).coerceIn(0.45f, 0.95f)),
+            Color(0xFFEF4444).copy(alpha = (rimOpacity * 1.40f).coerceIn(0.42f, 0.90f)),
+            Color(0xFFFEF08A).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.40f, 0.88f)),
+            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f))
         )
 
         isCrimsonLady -> listOf(
@@ -668,8 +772,35 @@ fun GlassCard(
         )
     }
 
+    val hardShadowColor = when {
+        isMangaPaper -> Color(0xFF111111)
+        isSaitamaComic -> Color(0xCCEF4444)
+        isAnimeDark -> Color(0x22FFFFFF)
+        else -> Color.Transparent
+    }
+    val hardShadowOffset = when {
+        isMangaPaper -> 4.dp
+        isSaitamaComic -> 3.5.dp
+        isAnimeDark -> 2.5.dp
+        else -> 0.dp
+    }
+
     Box(
         modifier = modifier
+            .then(
+                if (hardShadowOffset > 0.dp) {
+                    Modifier.drawBehind {
+                        val cr = radius.toPx()
+                        val off = hardShadowOffset.toPx()
+                        drawRoundRect(
+                            color = hardShadowColor,
+                            topLeft = Offset(off, off),
+                            size = Size(size.width, size.height),
+                            cornerRadius = CornerRadius(cr, cr)
+                        )
+                    }
+                } else Modifier
+            )
             .then(
                 if (cfg.reducedAnimation) Modifier
                 else Modifier.animateContentSize(
@@ -684,6 +815,50 @@ fun GlassCard(
             .drawWithContent {
                 drawContent()
                 val cr = radius.toPx()
+
+                if (isMangaPaper) {
+                    // Garis dalam halus ala bingkai kertas komik
+                    val insetPx = 3.5.dp.toPx()
+                    if (size.width > insetPx * 4f && size.height > insetPx * 4f) {
+                        drawRoundRect(
+                            color = Color(0x1E111111),
+                            topLeft = Offset(insetPx, insetPx),
+                            size = Size(size.width - insetPx * 2f, size.height - insetPx * 2f),
+                            cornerRadius = CornerRadius((cr - 2.dp.toPx()).coerceAtLeast(1f)),
+                            style = Stroke(width = 0.8.dp.toPx())
+                        )
+                    }
+                    // Titik halftone tinta hitam di sudut kanan-bawah panel
+                    if (size.height >= 42.dp.toPx() && size.width >= 96.dp.toPx()) {
+                        val dotBaseX = size.width - 34.dp.toPx()
+                        val dotBaseY = size.height - 20.dp.toPx()
+                        val spacing = 6.dp.toPx()
+                        for (r in 0..2) {
+                            for (c in 0..4) {
+                                if (r + c >= 2) {
+                                    val rad = (0.9f + (r + c) * 0.22f).dp.toPx()
+                                    drawCircle(
+                                        color = Color(0x28111111),
+                                        radius = rad,
+                                        center = Offset(dotBaseX + c * spacing, dotBaseY + r * spacing)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // Garis border tinta hitam pekat
+                    drawRoundRect(
+                        color = Color(0xFF111111),
+                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                        size = Size(
+                            (size.width - 2.dp.toPx()).coerceAtLeast(1f),
+                            (size.height - 2.dp.toPx()).coerceAtLeast(1f)
+                        ),
+                        cornerRadius = CornerRadius(cr, cr),
+                        style = Stroke(width = 2.2.dp.toPx())
+                    )
+                    return@drawWithContent
+                }
 
                 // Kilau specular meniskus di bagian atas kartu
                 drawRoundRect(
@@ -702,7 +877,7 @@ fun GlassCard(
                 )
 
                 // Kilau kaca diagonal khusus Kaca Bening, Kaca Cair Bening & Putri Pita Merah
-                if (!isAnimeDark && !style.hasComicHalftone) {
+                if (!isAnimeDark && !hasHalftone) {
                     val streak = Path().apply {
                         moveTo(size.width * 0.52f, 0f)
                         lineTo(size.width * 0.84f, 0f)
@@ -725,9 +900,20 @@ fun GlassCard(
                     )
                 }
 
+                // Bingkai ganda bergaya dossier untuk Detektif Conan Komik
+                if (isConanComic && size.width > 16.dp.toPx() && size.height > 16.dp.toPx()) {
+                    drawRoundRect(
+                        color = Color(0x44EF4444),
+                        topLeft = Offset(3.8.dp.toPx(), 3.8.dp.toPx()),
+                        size = Size(size.width - 7.6.dp.toPx(), size.height - 7.6.dp.toPx()),
+                        cornerRadius = CornerRadius((cr - 3.dp.toPx()).coerceAtLeast(2f)),
+                        style = Stroke(width = 0.8.dp.toPx())
+                    )
+                }
+
                 // Aksen titik halftone manga untuk Detektif Conan Komik & Saitama Komik
-                if (style.hasComicHalftone && size.height >= 44.dp.toPx() && size.width >= 120.dp.toPx()) {
-                    val dotColor = if (isSaitamaComic) Color(0x4DFACC15) else Color(0x44FBBF24)
+                if (hasHalftone && size.height >= 44.dp.toPx() && size.width >= 120.dp.toPx()) {
+                    val dotColor = if (isSaitamaComic) Color(0x52FACC15) else Color(0x44FBBF24)
                     val dotBaseX = size.width - 32.dp.toPx()
                     val dotBaseY = size.height - 20.dp.toPx()
                     val spacing = 6.5.dp.toPx()
@@ -752,7 +938,7 @@ fun GlassCard(
                     val slashTopY = size.height - 18.dp.toPx()
                     val step = 8.dp.toPx()
                     val tilt = 9.dp.toPx()
-                    val slashTint = if (isSaitamaComic) Color(0x3DFACC15) else Color.White.copy(alpha = 0.24f)
+                    val slashTint = if (isSaitamaComic) Color(0x44FACC15) else Color.White.copy(alpha = 0.24f)
                     for (idx in 0..2) {
                         val sx = slashBaseX + idx * step
                         val p = Path().apply {
@@ -789,7 +975,8 @@ fun GlassCard(
                     cornerRadius = CornerRadius(cr, cr),
                     style = Stroke(
                         width = when {
-                            style.hasComicHalftone -> 1.55.dp.toPx()
+                            isSaitamaComic -> 2.0.dp.toPx()
+                            isConanComic -> 1.6.dp.toPx()
                             isAnimeDark || isCobaltLiquid || isCrimsonLady -> 1.35.dp.toPx()
                             else -> 1.15.dp.toPx()
                         }
@@ -797,11 +984,12 @@ fun GlassCard(
                 )
             }
             .border(
-                width = 0.6.dp,
+                width = if (isMangaPaper) 0.dp else 0.6.dp,
                 color = when {
+                    isMangaPaper -> Color.Transparent
                     isCobaltLiquid -> Color(0x6693C5FD)
                     isConanComic -> Color(0x70FBBF24)
-                    isSaitamaComic -> Color(0x78FACC15)
+                    isSaitamaComic -> Color(0x99FACC15)
                     isCrimsonLady -> Color(0x6EF43F5E)
                     else -> Color.White.copy(alpha = rimOpacity * 0.62f)
                 },

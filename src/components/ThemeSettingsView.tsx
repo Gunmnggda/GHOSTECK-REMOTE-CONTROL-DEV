@@ -30,6 +30,35 @@ export const ThemeSettingsView: React.FC = () => {
   const glowPct = Math.round(config.glowIntensity * 100);
 
   const renderSwatchPreview = (style: WebBackgroundStyle) => {
+    if (style === 'MANGA_KERTAS_KOMIK') {
+      return (
+        <div
+          className="relative h-24 rounded-md overflow-hidden border-2 border-[#111111] shadow-[3px_3px_0_#111111]"
+          style={{ background: 'linear-gradient(155deg, #FCF8EF 0%, #EFE2C8 100%)' }}
+        >
+          <img
+            src={saitamaSuitUrl}
+            alt="Manga Kertas Komik"
+            className="absolute right-0 top-0 h-full w-24 object-cover object-top sepia contrast-125 brightness-105 opacity-95"
+            style={{
+              maskImage: 'linear-gradient(to left, #000 62%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(to left, #000 62%, transparent 100%)',
+            }}
+          />
+          <div className="relative z-10 p-2.5 flex flex-col justify-between h-full">
+            <span className="text-[10px] font-black italic tracking-wide text-[#111111]">
+              NEXUS COMIC
+            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] font-mono font-bold text-[#3D342A]">#1 INK</span>
+              <span className="px-2 py-0.5 rounded bg-[#111111] text-[#FCF8EF] text-[9px] font-bold">
+                Tombol
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    }
     if (style === 'KACA_GELAP_ANIME') {
       return (
         <div className="relative h-24 rounded-2xl overflow-hidden border border-white/40 bg-zinc-950">
@@ -218,13 +247,15 @@ export const ThemeSettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* 1. Theme Selection Cards (6 Official Themes) */}
+      {/* 1. Theme Selection Cards (7 Official Themes) */}
       <section className="glass-panel p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           {activeStyle === 'KACA_GELAP_ANIME' ? (
             <span className="font-mono text-xs font-bold tracking-widest text-white">///</span>
           ) : activeStyle === 'SAITAMA_KOMIK' ? (
             <span className="font-mono text-xs font-bold tracking-widest text-yellow-400">///</span>
+          ) : activeStyle === 'MANGA_KERTAS_KOMIK' ? (
+            <span className="font-mono text-xs font-black tracking-widest text-[#111111]">///</span>
           ) : (
             <span
               className={`w-1 h-4 rounded-full ${
@@ -241,7 +272,7 @@ export const ThemeSettingsView: React.FC = () => {
           <div>
             <h3 className="text-sm font-semibold text-white">1. Pilihan Tema Tampilan</h3>
             <p className="text-xs text-zinc-300/80">
-              Ketuk salah satu dari 6 tema resmi yang sinkron dengan aplikasi NEXUS Remote Controller & Agent
+              Ketuk salah satu dari 7 tema resmi — seluruh tampilan dasbor, bentuk panel, tombol & warna ikut berubah otomatis
             </p>
           </div>
         </div>
@@ -250,25 +281,29 @@ export const ThemeSettingsView: React.FC = () => {
           {WEB_THEME_OPTIONS.map((option) => {
             const selected = activeStyle === option.id;
             const selectedClass =
-              option.id === 'KACA_CAIR_BENING'
-                ? 'bg-blue-500/20 border-blue-300/85 shadow-[0_0_24px_-6px_rgba(59,130,246,0.55)]'
-                : option.id === 'DETEKTIF_CONAN_KOMIK'
-                  ? 'bg-amber-500/18 border-amber-400/85 shadow-[0_0_24px_-6px_rgba(251,191,36,0.48)]'
-                  : option.id === 'SAITAMA_KOMIK'
-                    ? 'bg-yellow-500/18 border-yellow-400/85 shadow-[0_0_24px_-6px_rgba(250,204,21,0.50)]'
-                    : option.id === 'PUTRI_PITA_MERAH'
-                      ? 'bg-rose-500/20 border-rose-400/85 shadow-[0_0_24px_-6px_rgba(244,63,94,0.55)]'
-                      : 'bg-white/14 border-white/80 shadow-[0_0_24px_-8px_rgba(255,255,255,0.35)]';
+              option.id === 'MANGA_KERTAS_KOMIK'
+                ? 'bg-[#EFE1C6] border-2 border-[#111111] rounded-md shadow-[4px_4px_0_#111111]'
+                : option.id === 'KACA_CAIR_BENING'
+                  ? 'bg-blue-500/20 border-blue-300/85 shadow-[0_0_24px_-6px_rgba(59,130,246,0.55)]'
+                  : option.id === 'DETEKTIF_CONAN_KOMIK'
+                    ? 'bg-amber-500/18 border-amber-400/85 shadow-[0_0_24px_-6px_rgba(251,191,36,0.48)]'
+                    : option.id === 'SAITAMA_KOMIK'
+                      ? 'bg-yellow-500/18 border-yellow-400/85 shadow-[4px_4px_0_rgba(239,68,68,0.65)] rounded-lg'
+                      : option.id === 'PUTRI_PITA_MERAH'
+                        ? 'bg-rose-500/20 border-rose-400/85 shadow-[0_0_24px_-6px_rgba(244,63,94,0.55)]'
+                        : 'bg-white/14 border-white/80 shadow-[0_0_24px_-8px_rgba(255,255,255,0.35)]';
             const checkClass =
-              option.id === 'KACA_CAIR_BENING'
-                ? 'bg-blue-500 border-blue-200 text-white'
-                : option.id === 'DETEKTIF_CONAN_KOMIK'
-                  ? 'bg-amber-400 border-amber-200 text-zinc-950'
-                  : option.id === 'SAITAMA_KOMIK'
-                    ? 'bg-yellow-400 border-yellow-200 text-zinc-950'
-                    : option.id === 'PUTRI_PITA_MERAH'
-                      ? 'bg-rose-600 border-rose-200 text-white'
-                      : 'bg-white border-white text-zinc-950';
+              option.id === 'MANGA_KERTAS_KOMIK'
+                ? 'bg-[#111111] border-[#111111] text-[#FCF8EF]'
+                : option.id === 'KACA_CAIR_BENING'
+                  ? 'bg-blue-500 border-blue-200 text-white'
+                  : option.id === 'DETEKTIF_CONAN_KOMIK'
+                    ? 'bg-amber-400 border-amber-200 text-zinc-950'
+                    : option.id === 'SAITAMA_KOMIK'
+                      ? 'bg-yellow-400 border-yellow-200 text-zinc-950'
+                      : option.id === 'PUTRI_PITA_MERAH'
+                        ? 'bg-rose-600 border-rose-200 text-white'
+                        : 'bg-white border-white text-zinc-950';
             return (
               <button
                 key={option.id}

@@ -109,6 +109,7 @@ class AgentSecureStore(context: Context) {
             }
             val current = prefs.getString("agent_theme_style", "KACA_BENING") ?: "KACA_BENING"
             return when (current.uppercase()) {
+                "MANGA_KERTAS_KOMIK",
                 "KACA_GELAP_ANIME",
                 "KACA_BENING",
                 "KACA_CAIR_BENING",

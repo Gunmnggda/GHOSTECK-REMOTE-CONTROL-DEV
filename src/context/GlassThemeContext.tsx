@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type WebBackgroundStyle =
+  | 'MANGA_KERTAS_KOMIK'
   | 'KACA_GELAP_ANIME'
   | 'KACA_BENING'
   | 'KACA_CAIR_BENING'
@@ -17,39 +18,45 @@ export interface WebThemeOption {
 
 export const WEB_THEME_OPTIONS: WebThemeOption[] = [
   {
+    id: 'MANGA_KERTAS_KOMIK',
+    label: 'Manga Kertas Komik',
+    subtitle: 'Kertas manga krem vintage, bingkai tinta hitam tebal, bayangan komik solid, titik halftone & tombol tinta hitam',
+    badge: 'Manga Paper',
+  },
+  {
     id: 'KACA_GELAP_ANIME',
     label: 'Kaca Gelap Anime',
-    subtitle: 'Latar anime hitam-putih berasap, jendela seni atas terbuka, aksen garis miring /// & tombol putih kristal',
+    subtitle: 'Panel obsidian asap bersudut tajam, aksen garis miring /// putih & tombol putih kristal',
     badge: 'Anime Dark',
   },
   {
     id: 'KACA_BENING',
     label: 'Kaca Bening',
-    subtitle: 'Obsidian murni dengan pantulan kristal perak diagonal tanpa semburat warna lain & kaca bening netral',
+    subtitle: 'Obsidian murni dengan pantulan kristal perak diagonal, sudut halus & kaca bening netral tanpa warna',
     badge: 'Pure Crystal',
   },
   {
     id: 'KACA_CAIR_BENING',
     label: 'Kaca Cair Bening',
-    subtitle: 'Pita kaca cair biru kobalt-safir berkilau, tetesan air optik & pendar neon biru elektrik',
+    subtitle: 'Panel kaca cair biru kobalt-safir berkilau, tetesan air optik & pendar neon biru elektrik',
     badge: 'Cobalt Liquid',
   },
   {
     id: 'DETEKTIF_CONAN_KOMIK',
     label: 'Detektif Conan Komik',
-    subtitle: 'Kolase panel komik Conan + kaca pembesar emas, pola titik halftone komik & kilau dasi kupu-kupu merah',
+    subtitle: 'Panel arsip detektif sepia-noir berbingkai ganda emas, titik halftone & aksen dasi kupu-kupu merah',
     badge: 'Comic Case',
   },
   {
     id: 'SAITAMA_KOMIK',
     label: 'Saitama Komik',
-    subtitle: 'Gabungan 3 gaya Saitama (Manga Epik, Jas Klimis & Chibi Telur), efek garis aksi /// kuning pahlawan',
+    subtitle: 'Panel aksi manga gelap berbingkai kuning pahlawan, bayangan komik tegas, garis /// & Chibi Saitama',
     badge: 'One Punch',
   },
   {
     id: 'PUTRI_PITA_MERAH',
     label: 'Putri Pita Merah',
-    subtitle: 'Siluet elegan pita sutra merah di atas obsidian hitam beludru dengan bingkai kaca cair rubi-mutiara',
+    subtitle: 'Panel sutra beludru merah delima bersudut lembut dengan bingkai kaca cair rubi-mutiara',
     badge: 'Crimson Silk',
   },
 ];
@@ -95,6 +102,12 @@ interface ThemePaletteVars {
 }
 
 const BACKGROUND_VARS: Record<WebBackgroundStyle, ThemePaletteVars> = {
+  MANGA_KERTAS_KOMIK: {
+    bg: '#F3E9D8',
+    glow1: 'rgba(204, 178, 138, 0.28)',
+    glow2: 'rgba(17, 17, 17, 0.05)',
+    glow3: 'rgba(182, 152, 110, 0.24)',
+  },
   KACA_GELAP_ANIME: {
     bg: '#050507',
     glow1: 'rgba(255, 255, 255, 0.13)',
@@ -135,6 +148,7 @@ const BACKGROUND_VARS: Record<WebBackgroundStyle, ThemePaletteVars> = {
 
 function migrateBackgroundStyle(rawStyle: unknown): WebBackgroundStyle {
   if (
+    rawStyle === 'MANGA_KERTAS_KOMIK' ||
     rawStyle === 'KACA_GELAP_ANIME' ||
     rawStyle === 'KACA_BENING' ||
     rawStyle === 'KACA_CAIR_BENING' ||
@@ -236,7 +250,13 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const opacityFactor = clamp(1 - config.glassTransparency, 0.05, 0.85);
     const bgSpec = BACKGROUND_VARS[config.backgroundStyle];
 
-    if (config.backgroundStyle === 'KACA_CAIR_BENING') {
+    if (config.backgroundStyle === 'MANGA_KERTAS_KOMIK') {
+      root.style.setProperty('--nexus-glass-top', 'rgba(251, 246, 236, 0.96)');
+      root.style.setProperty('--nexus-glass-mid', 'rgba(245, 235, 216, 0.94)');
+      root.style.setProperty('--nexus-glass-bottom', 'rgba(236, 222, 196, 0.96)');
+      root.style.setProperty('--nexus-border-color', '#111111');
+      root.style.setProperty('--nexus-radius', '6px');
+    } else if (config.backgroundStyle === 'KACA_CAIR_BENING') {
       // Sapphire cobalt wet liquid glass matching photo 3
       const topA = clamp(0.11 + opacityFactor * 0.24, 0.11, 0.36);
       const midA = clamp(0.08 + opacityFactor * 0.26, 0.08, 0.34);
@@ -245,8 +265,9 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-glass-mid', `rgba(21, 56, 136, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(4, 14, 46, ${botA.toFixed(3)})`);
       root.style.setProperty('--nexus-border-color', `rgba(147, 197, 253, ${clamp(config.borderOpacity + 0.12, 0.2, 0.85).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', `${clamp(config.glassRadius, 20, 30)}px`);
     } else if (config.backgroundStyle === 'KACA_GELAP_ANIME') {
-      // Smoked dark obsidian glass matching photo 1
+      // Smoked dark obsidian glass with sharper manga beveled geometry
       const topA = clamp(0.18 + opacityFactor * 0.42, 0.18, 0.68);
       const midA = clamp(0.28 + opacityFactor * 0.46, 0.28, 0.78);
       const botA = clamp(0.40 + opacityFactor * 0.48, 0.40, 0.88);
@@ -254,26 +275,29 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-glass-mid', `rgba(12, 13, 17, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(5, 6, 8, ${botA.toFixed(3)})`);
       root.style.setProperty('--nexus-border-color', `rgba(244, 244, 245, ${clamp(config.borderOpacity + 0.16, 0.24, 0.88).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', `${clamp(config.glassRadius - 6, 12, 22)}px`);
     } else if (config.backgroundStyle === 'DETEKTIF_CONAN_KOMIK') {
-      // Smoked warm sepia-noir detective glass + brass/gold comic rim
-      const topA = clamp(0.20 + opacityFactor * 0.42, 0.20, 0.70);
-      const midA = clamp(0.30 + opacityFactor * 0.46, 0.30, 0.80);
-      const botA = clamp(0.44 + opacityFactor * 0.46, 0.44, 0.90);
+      // Smoked warm sepia-noir detective dossier panels + brass/gold comic rim
+      const topA = clamp(0.22 + opacityFactor * 0.42, 0.22, 0.72);
+      const midA = clamp(0.32 + opacityFactor * 0.46, 0.32, 0.82);
+      const botA = clamp(0.46 + opacityFactor * 0.46, 0.46, 0.90);
       root.style.setProperty('--nexus-glass-top', `rgba(38, 27, 18, ${topA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-mid', `rgba(18, 12, 8, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(7, 5, 4, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(251, 191, 36, ${clamp(config.borderOpacity + 0.14, 0.24, 0.86).toFixed(3)})`);
+      root.style.setProperty('--nexus-border-color', `rgba(251, 191, 36, ${clamp(config.borderOpacity + 0.22, 0.35, 0.92).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', '12px');
     } else if (config.backgroundStyle === 'SAITAMA_KOMIK') {
-      // High-contrast charcoal manga ink glass + hero yellow rim
-      const topA = clamp(0.19 + opacityFactor * 0.42, 0.19, 0.68);
-      const midA = clamp(0.29 + opacityFactor * 0.46, 0.29, 0.78);
-      const botA = clamp(0.42 + opacityFactor * 0.46, 0.42, 0.88);
+      // High-contrast charcoal action-manga ink panels + hero yellow rim
+      const topA = clamp(0.24 + opacityFactor * 0.42, 0.24, 0.74);
+      const midA = clamp(0.34 + opacityFactor * 0.46, 0.34, 0.84);
+      const botA = clamp(0.48 + opacityFactor * 0.44, 0.48, 0.92);
       root.style.setProperty('--nexus-glass-top', `rgba(28, 28, 34, ${topA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-mid', `rgba(12, 12, 16, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(6, 6, 8, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(250, 204, 21, ${clamp(config.borderOpacity + 0.14, 0.24, 0.86).toFixed(3)})`);
+      root.style.setProperty('--nexus-border-color', `rgba(250, 204, 21, ${clamp(config.borderOpacity + 0.28, 0.48, 0.96).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', '10px');
     } else if (config.backgroundStyle === 'PUTRI_PITA_MERAH') {
-      // Deep velvet ruby-obsidian liquid glass + crimson silk rim
+      // Deep velvet ruby-obsidian couture silk glass + soft rounded corners
       const topA = clamp(0.18 + opacityFactor * 0.40, 0.18, 0.66);
       const midA = clamp(0.28 + opacityFactor * 0.44, 0.28, 0.76);
       const botA = clamp(0.42 + opacityFactor * 0.46, 0.42, 0.88);
@@ -281,6 +305,7 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-glass-mid', `rgba(24, 4, 11, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(9, 2, 5, ${botA.toFixed(3)})`);
       root.style.setProperty('--nexus-border-color', `rgba(244, 63, 94, ${clamp(config.borderOpacity + 0.16, 0.26, 0.88).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', `${clamp(config.glassRadius + 4, 24, 34)}px`);
     } else {
       // Pure neutral clear crystal glass matching photo 2 (zero color tint)
       const topA = clamp(0.06 + opacityFactor * 0.14, 0.06, 0.22);
@@ -290,12 +315,12 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-glass-mid', `rgba(255, 255, 255, ${midA.toFixed(3)})`);
       root.style.setProperty('--nexus-glass-bottom', `rgba(12, 13, 16, ${botA.toFixed(3)})`);
       root.style.setProperty('--nexus-border-color', `rgba(255, 255, 255, ${clamp(config.borderOpacity, 0.14, 0.76).toFixed(3)})`);
+      root.style.setProperty('--nexus-radius', `${config.glassRadius}px`);
     }
 
-    root.style.setProperty('--nexus-blur', `${config.blurIntensity}px`);
+    root.style.setProperty('--nexus-blur', config.backgroundStyle === 'MANGA_KERTAS_KOMIK' ? '0px' : `${config.blurIntensity}px`);
     root.style.setProperty('--nexus-border-alpha', `${config.borderOpacity}`);
     root.style.setProperty('--nexus-glow-opacity', `${config.glowIntensity}`);
-    root.style.setProperty('--nexus-radius', `${config.glassRadius}px`);
     root.style.setProperty(
       '--nexus-anim-ms',
       config.reducedAnimation ? '0ms' : `${Math.round(220 / config.animationSpeed)}ms`

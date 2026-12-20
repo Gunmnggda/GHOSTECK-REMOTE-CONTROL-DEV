@@ -215,7 +215,7 @@ fun InfoScreen(
                                         .border(1.dp, NexusColors.VioletAccent.copy(alpha = 0.6f), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Rounded.Person, contentDescription = null, tint = NexusColors.CyanAccent, modifier = Modifier.size(30.dp))
                                 }
                                 Column {
                                     Text("Gunn Manggda", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
