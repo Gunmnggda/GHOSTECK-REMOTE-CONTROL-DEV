@@ -10,18 +10,43 @@ const EYE_VIDEO_SRC = '/media/nexus_eye_intro.mp4';
 export const EyeIntroOverlay: React.FC<EyeIntroOverlayProps> = ({ onFinished }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const doneRef = useRef(false);
+  const userMutedRef = useRef(false);
   const [fadingOut, setFadingOut] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [showTapHint, setShowTapHint] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
+  const silenceAndPause = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.muted = true;
+    vid.pause();
+  };
+
+  const resumeIfActive = () => {
+    if (doneRef.current || document.hidden || !document.hasFocus()) return;
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.volume = 1;
+    vid.muted = userMutedRef.current;
+    const p = vid.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setIsMuted(vid.muted);
+      }).catch(() => {
+        vid.muted = true;
+        setIsMuted(true);
+        vid.play().catch(() => {
+          // ignore playback rejection
+        });
+      });
+    }
+  };
+
   const finish = () => {
     if (doneRef.current) return;
     doneRef.current = true;
-    const vid = videoRef.current;
-    if (vid) {
-      vid.pause();
-    }
+    silenceAndPause();
     setFadingOut(true);
     window.setTimeout(() => {
       onFinished();
@@ -32,7 +57,7 @@ export const EyeIntroOverlay: React.FC<EyeIntroOverlayProps> = ({ onFinished }) 
     const hintTimer = window.setTimeout(() => setShowTapHint(true), 450);
     const vid = videoRef.current;
 
-    if (vid) {
+    if (vid && !document.hidden) {
       vid.volume = 1;
       vid.loop = true;
       vid.muted = false;
@@ -40,21 +65,59 @@ export const EyeIntroOverlay: React.FC<EyeIntroOverlayProps> = ({ onFinished }) 
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise
           .then(() => {
-            setIsMuted(false);
+            if (document.hidden || doneRef.current) {
+              silenceAndPause();
+            } else {
+              setIsMuted(false);
+            }
           })
           .catch(() => {
             // Browser blocked unmuted autoplay — start immediately muted so the eye plays right away
             vid.muted = true;
             setIsMuted(true);
-            vid.play().catch(() => {
-              // Keep screen visible; tapping still enters cleanly
-            });
+            if (!document.hidden && !doneRef.current) {
+              vid.play().catch(() => {
+                // Keep screen visible; tapping still enters cleanly
+              });
+            }
           });
       }
     }
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        silenceAndPause();
+      } else {
+        resumeIfActive();
+      }
+    };
+
+    const handleBlur = () => {
+      silenceAndPause();
+    };
+
+    const handleFocus = () => {
+      resumeIfActive();
+    };
+
+    const handlePageHide = () => {
+      silenceAndPause();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handlePageHide);
+
     return () => {
       window.clearTimeout(hintTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handlePageHide);
+      silenceAndPause();
     };
   }, []);
 
@@ -63,10 +126,11 @@ export const EyeIntroOverlay: React.FC<EyeIntroOverlayProps> = ({ onFinished }) 
     const vid = videoRef.current;
     if (!vid) return;
     const nextMuted = !vid.muted;
+    userMutedRef.current = nextMuted;
     vid.muted = nextMuted;
     vid.volume = 1;
     setIsMuted(nextMuted);
-    if (vid.paused) {
+    if (vid.paused && !document.hidden && !doneRef.current) {
       vid.play().catch(() => {
         // ignore playback rejection
       });

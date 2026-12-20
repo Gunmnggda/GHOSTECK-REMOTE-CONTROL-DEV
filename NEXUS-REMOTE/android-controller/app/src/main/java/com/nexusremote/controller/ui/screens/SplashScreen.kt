@@ -52,18 +52,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nexusremote.controller.R
 import kotlinx.coroutines.delay
 
 /**
  * Halaman pembuka video mata ASCII/matrix merah asli beserta suara aslinya.
  * Menggunakan TextureView agar tampil stabil di dalam Compose NavHost/graphicsLayer di semua ROM Android.
- * Memutar terus tanpa tombol lewati hingga pengguna mengetuk layar untuk masuk.
+ * Audio hanya menyala saat pengguna berada di dalam halaman ini; otomatis bisu & jeda saat keluar aplikasi.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var completionDispatched by remember { mutableStateOf(false) }
     var showTapHint by remember { mutableStateOf(false) }
@@ -74,9 +78,31 @@ fun SplashScreen(onFinished: () -> Unit) {
     val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
     val surfaceRef = remember { arrayOfNulls<Surface>(1) }
     val disposedRef = remember { booleanArrayOf(false) }
+    val preparedRef = remember { booleanArrayOf(false) }
+    val foregroundRef = remember { booleanArrayOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val screenInteraction = remember { MutableInteractionSource() }
 
+    fun silenceAndPausePlayer() {
+        runCatching {
+            mediaPlayerRef[0]?.let { mp ->
+                mp.setVolume(0f, 0f)
+                if (mp.isPlaying) mp.pause()
+            }
+        }
+    }
+
+    fun resumePlayerIfVisible() {
+        if (disposedRef[0] || completionDispatched || triggerExit || !foregroundRef[0] || !preparedRef[0]) return
+        runCatching {
+            mediaPlayerRef[0]?.let { mp ->
+                mp.setVolume(1f, 1f)
+                if (!mp.isPlaying) mp.start()
+            }
+        }
+    }
+
     fun releasePlayerAndSurface() {
+        preparedRef[0] = false
         runCatching {
             mediaPlayerRef[0]?.let { mp ->
                 mp.setOnPreparedListener(null)
@@ -84,6 +110,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 mp.setOnVideoSizeChangedListener(null)
                 mp.setOnInfoListener(null)
                 mp.setOnErrorListener(null)
+                runCatching { mp.setVolume(0f, 0f) }
                 runCatching {
                     if (mp.isPlaying) mp.stop()
                 }
@@ -132,11 +159,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
     LaunchedEffect(triggerExit) {
         if (!triggerExit || completionDispatched) return@LaunchedEffect
-        runCatching {
-            mediaPlayerRef[0]?.let { mp ->
-                if (mp.isPlaying) mp.pause()
-            }
-        }
+        silenceAndPausePlayer()
         fadeOutAlpha.animateTo(
             targetValue = 0f,
             animationSpec = tween(durationMillis = 320),
@@ -145,10 +168,29 @@ fun SplashScreen(onFinished: () -> Unit) {
         onFinished()
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner) {
         disposedRef[0] = false
+        foregroundRef[0] = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    foregroundRef[0] = true
+                    resumePlayerIfVisible()
+                }
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP,
+                Lifecycle.Event.ON_DESTROY -> {
+                    foregroundRef[0] = false
+                    silenceAndPausePlayer()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             disposedRef[0] = true
+            foregroundRef[0] = false
+            lifecycleOwner.lifecycle.removeObserver(observer)
             releasePlayerAndSurface()
         }
     }
@@ -229,7 +271,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                             }
                             setSurface(surface)
                             isLooping = true
-                            setVolume(1f, 1f)
+                            setVolume(if (foregroundRef[0]) 1f else 0f, if (foregroundRef[0]) 1f else 0f)
                             setOnVideoSizeChangedListener { _, vw, vh ->
                                 textureView.post {
                                     val w = if (textureView.width > 0) textureView.width else width
@@ -244,18 +286,35 @@ fun SplashScreen(onFinished: () -> Unit) {
                                 false
                             }
                             setOnPreparedListener { player ->
+                                preparedRef[0] = true
                                 if (!disposedRef[0] && !completionDispatched && !triggerExit) {
                                     textureView.post {
                                         val w = if (textureView.width > 0) textureView.width else width
                                         val h = if (textureView.height > 0) textureView.height else height
                                         applyCenterFitTransform(textureView, w, h, player.videoWidth, player.videoHeight)
                                     }
-                                    runCatching { player.start() }
+                                    if (foregroundRef[0]) {
+                                        runCatching {
+                                            player.setVolume(1f, 1f)
+                                            player.start()
+                                        }
+                                    } else {
+                                        runCatching {
+                                            player.setVolume(0f, 0f)
+                                            if (player.isPlaying) player.pause()
+                                        }
+                                    }
                                     videoReady = true
+                                } else {
+                                    runCatching {
+                                        player.setVolume(0f, 0f)
+                                        if (player.isPlaying) player.pause()
+                                    }
                                 }
                             }
                             setOnErrorListener { _, what, extra ->
                                 Log.e("NexusSplash", "MediaPlayer error what=$what extra=$extra fallback=$useUriFallback")
+                                preparedRef[0] = false
                                 if (!useUriFallback && !disposedRef[0] && !triggerExit) {
                                     textureView.post {
                                         textureView.surfaceTexture?.let { st ->
@@ -270,6 +329,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                         mediaPlayerRef[0] = mp
                     }.onFailure { err ->
                         Log.e("NexusSplash", "Failed to init eye intro video (fallback=$useUriFallback)", err)
+                        preparedRef[0] = false
                         if (!useUriFallback && !disposedRef[0] && !triggerExit) {
                             textureView.post {
                                 textureView.surfaceTexture?.let { st ->

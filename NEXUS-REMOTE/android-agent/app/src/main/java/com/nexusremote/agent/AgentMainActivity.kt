@@ -727,39 +727,19 @@ private val AgentCrimsonColorScheme = darkColorScheme(
 
 private enum class UpfrontPermStep(val title: String, val subtitle: String, val index: Int) {
     RUNTIME_LOC_CAM(
-        "Lokasi & Pemindai QR",
-        "Mengaktifkan lokasi perangkat dan pemindai QR awal.",
+        "Lokasi & Kamera QR",
+        "Untuk pemindai QR pemasangan dan sinkronisasi lokasi.",
         1
     ),
-    BG_LOCATION(
-        "Sinkronisasi Lokasi Latar",
-        "Menjaga pembaruan posisi tetap aktif di latar belakang.",
+    ACCESSIBILITY(
+        "Aksesibilitas NEXUS",
+        "Inti pengunci aplikasi dan kendali jarak jauh.",
         2
     ),
-    ACCESSIBILITY(
-        "Layanan Sistem NEXUS",
-        "Mengaktifkan proteksi aplikasi dan navigasi sentuh jarak jauh.",
-        3
-    ),
     BATTERY(
-        "Prioritas Layanan Latar",
-        "Menjaga koneksi tetap stabil tanpa terputus penghemat daya.",
-        4
-    ),
-    OVERLAY(
-        "Tampilan Lapisan Layar",
-        "Menampilkan panel konfirmasi ringan saat dibutuhkan.",
-        5
-    ),
-    ADMIN(
-        "Pengelola Kunci Layar (Opsional)",
-        "Mengaktifkan fitur kunci layar cepat jarak jauh.",
-        6
-    ),
-    LIVE_PROJECTION(
-        "Siaga Tampilan Layar (1x)",
-        "Menyimpan izin sesi layar sekali di awal agar tidak berulang.",
-        7
+        "Bebas Hemat Baterai",
+        "Agar koneksi tetap stabil di latar belakang.",
+        3
     )
 }
 
@@ -1087,22 +1067,13 @@ class AgentMainActivity : ComponentActivity() {
 
                 fun nextPendingUpfrontStep(): UpfrontPermStep? {
                     val hasLoc = hardware.hasLocationPermission()
-                    val hasBgLoc = hardware.hasBackgroundLocationPermission()
                     val accessReady = hardware.isDeviceOwner() || hardware.isAccessibilityServiceReady()
                     val batOk = hardware.isIgnoringBatteryOptimizations()
-                    val overlayOk = hardware.canDrawOverlays()
-                    val adminOk = hardware.isAdminActive()
-                    val liveOk = store.liveScreenAlwaysAllowed && LiveProjectionVault.hasReusableGrant(applicationContext)
 
                     return when {
                         !hasLoc && !store.promptedRuntimePerms -> UpfrontPermStep.RUNTIME_LOC_CAM
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasLoc && !hasBgLoc && !store.promptedBgLocation ->
-                            UpfrontPermStep.BG_LOCATION
                         !accessReady && !store.promptedAccessibility -> UpfrontPermStep.ACCESSIBILITY
                         !batOk && !store.promptedBatteryOpt -> UpfrontPermStep.BATTERY
-                        !overlayOk && !store.promptedOverlay -> UpfrontPermStep.OVERLAY
-                        !adminOk && !store.promptedAdmin -> UpfrontPermStep.ADMIN
-                        !liveOk && !store.promptedLiveProjection -> UpfrontPermStep.LIVE_PROJECTION
                         else -> null
                     }
                 }
@@ -1117,20 +1088,16 @@ class AgentMainActivity : ComponentActivity() {
                         NexusForegroundService.refreshPermissions(applicationContext)
                     }
                     status = if (hardware.isAppLockerEnforcementReady() && hardware.isIgnoringBatteryOptimizations()) {
-                        "Semua izin awal selesai & siap di latar"
+                        "Setup cepat selesai & siap di latar"
                     } else {
-                        "Setup awal selesai (bisa dilengkapi kapan saja di tab Izin)"
+                        "Setup awal selesai (bisa dilengkapi di tab Izin)"
                     }
                 }
 
                 fun skipAllRemainingWizardSteps() {
                     store.promptedRuntimePerms = true
-                    store.promptedBgLocation = true
                     store.promptedAccessibility = true
                     store.promptedBatteryOpt = true
-                    store.promptedOverlay = true
-                    store.promptedAdmin = true
-                    store.promptedLiveProjection = true
                     completeUpfrontWizard()
                 }
 
@@ -1242,14 +1209,6 @@ class AgentMainActivity : ComponentActivity() {
                                 )
                             )
                         }
-                        UpfrontPermStep.BG_LOCATION -> {
-                            store.promptedBgLocation = true
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                            } else {
-                                advanceWizardStep()
-                            }
-                        }
                         UpfrontPermStep.ACCESSIBILITY -> {
                             store.promptedAccessibility = true
                             runCatching {
@@ -1271,40 +1230,6 @@ class AgentMainActivity : ComponentActivity() {
                                 }.onFailure { advanceWizardStep() }
                             }
                         }
-                        UpfrontPermStep.OVERLAY -> {
-                            store.promptedOverlay = true
-                            runCatching {
-                                overlaySettingsLauncher.launch(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName")
-                                    )
-                                )
-                            }.onFailure { advanceWizardStep() }
-                        }
-                        UpfrontPermStep.ADMIN -> {
-                            store.promptedAdmin = true
-                            val adminIntent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                    ComponentName(this@AgentMainActivity, NexusDeviceAdminReceiver::class.java)
-                                )
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                    "Digunakan untuk fitur Kunci Layar jarak jauh dari NEXUS REMOTE."
-                                )
-                            }
-                            runCatching {
-                                deviceAdminLauncher.launch(adminIntent)
-                            }.onFailure { advanceWizardStep() }
-                        }
-                        UpfrontPermStep.LIVE_PROJECTION -> {
-                            store.promptedLiveProjection = true
-                            val projMgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                            runCatching {
-                                liveProjectionPregrantLauncher.launch(projMgr.createScreenCaptureIntent())
-                            }.onFailure { advanceWizardStep() }
-                        }
                     }
                 }
 
@@ -1318,14 +1243,12 @@ class AgentMainActivity : ComponentActivity() {
                                 Manifest.permission.CAMERA
                             )
                         )
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hardware.hasBackgroundLocationPermission() ->
-                            bgLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                         !accessOk -> accessibilitySettingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         !hardware.isIgnoringBatteryOptimizations() -> requestBatteryOptimizationExemption()
                         else -> {
                             store.permissionsSetupDone = true
                             permissionsSetupDone = true
-                            status = "Semua izin inti sudah aktif sekali saja"
+                            status = "Semua izin inti sudah aktif"
                         }
                     }
                 }
@@ -1364,8 +1287,6 @@ class AgentMainActivity : ComponentActivity() {
                         if (firstStep != null) {
                             upfrontWizardActive = true
                             currentWizardStep = firstStep
-                            delay(250)
-                            launchWizardStepFn(firstStep)
                         } else {
                             completeUpfrontWizard()
                         }
@@ -2519,8 +2440,11 @@ class AgentMainActivity : ComponentActivity() {
                                                         Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
                                                         Spacer(Modifier.width(6.dp))
                                                         Text(
-                                                            text = if (!lockerReady) "Aktifkan Izin Sekali Saja (1/2: Aksesibilitas)"
-                                                            else "Aktifkan Izin Sekali Saja (2/2: Latar Belakang)",
+                                                            text = when {
+                                                                !locationGranted -> "Setup Cepat (1/3: Lokasi & Kamera)"
+                                                                !lockerReady -> "Setup Cepat (2/3: Aksesibilitas)"
+                                                                else -> "Setup Cepat (3/3: Baterai Latar)"
+                                                            },
                                                             fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
@@ -3833,7 +3757,7 @@ class AgentMainActivity : ComponentActivity() {
                                 .padding(horizontal = horizontalPad, vertical = 18.dp),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            Box(modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
+                            Box(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
                                 AgentGlassCard(accent = AgentPalette.PrimaryAccent, cardPadding = cardPad) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -3846,11 +3770,20 @@ class AgentMainActivity : ComponentActivity() {
                                                 .border(1.dp, AgentPalette.InnerBorder, RoundedCornerShape(10.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                imageVector = when (stepNow) {
+                                                    UpfrontPermStep.RUNTIME_LOC_CAM -> Icons.Rounded.MyLocation
+                                                    UpfrontPermStep.ACCESSIBILITY -> Icons.Rounded.AccessibilityNew
+                                                    UpfrontPermStep.BATTERY -> Icons.Rounded.BatterySaver
+                                                },
+                                                contentDescription = null,
+                                                tint = AgentPalette.PrimaryAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Konfigurasi Layanan (${stepNow.index}/7)",
+                                                text = "Setup Cepat (${stepNow.index}/3)",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = AgentPalette.TextMuted
@@ -3863,8 +3796,25 @@ class AgentMainActivity : ComponentActivity() {
                                             )
                                         }
                                     }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        (1..3).forEach { idx ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(
+                                                        if (idx <= stepNow.index) AgentPalette.PrimaryAccent
+                                                        else AgentPalette.InnerBorder
+                                                    )
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = stepNow.subtitle,
+                                        text = "${stepNow.subtitle} Izin lain bersifat opsional di tab Izin.",
                                         fontSize = 12.sp,
                                         color = AgentPalette.TextBody
                                     )
@@ -3875,21 +3825,21 @@ class AgentMainActivity : ComponentActivity() {
                                     ) {
                                         OutlinedButton(
                                             onClick = { skipAllRemainingWizardSteps() },
-                                            modifier = Modifier.weight(1f).widthIn(min = 100.dp),
+                                            modifier = Modifier.weight(1f).widthIn(min = 96.dp),
                                             shape = RoundedCornerShape(12.dp)
                                         ) {
                                             Text("Lewati", fontSize = 12.sp, color = AgentPalette.TextBody)
                                         }
                                         Button(
                                             onClick = { launchWizardStepFn(stepNow) },
-                                            modifier = Modifier.weight(1.3f).widthIn(min = 120.dp),
+                                            modifier = Modifier.weight(1.4f).widthIn(min = 120.dp),
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = AgentPalette.PrimaryAccent,
                                                 contentColor = AgentPalette.CanvasDeep
                                             )
                                         ) {
-                                            Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("Aktifkan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         }
                                     }
                                 }

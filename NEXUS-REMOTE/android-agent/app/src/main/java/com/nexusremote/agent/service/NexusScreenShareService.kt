@@ -418,8 +418,10 @@ class NexusScreenShareService : Service() {
 
     private fun refreshNotification() {
         val controlApproved = AgentLiveState.snapshot.value.controlApproved
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIFICATION_ID, buildScreenShareNotification(controlApproved, standby = isStandbyMode))
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(NOTIFICATION_ID, buildScreenShareNotification(controlApproved, standby = isStandbyMode))
+        }
     }
 
     private fun buildScreenShareNotification(controlActive: Boolean, standby: Boolean): Notification {
