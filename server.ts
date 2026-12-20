@@ -678,6 +678,10 @@ function computeWorkspaceBackendSnapshot(): {
       }
     }
     collectFilesRecursively(srcDir, ROOT_DIR, candidateFiles);
+    const publicMediaDir = path.resolve(ROOT_DIR, 'public', 'media');
+    if (fs.existsSync(publicMediaDir)) {
+      collectFilesRecursively(publicMediaDir, ROOT_DIR, candidateFiles);
+    }
     candidateFiles.sort();
 
     const fileHashes: Record<string, string> = {};

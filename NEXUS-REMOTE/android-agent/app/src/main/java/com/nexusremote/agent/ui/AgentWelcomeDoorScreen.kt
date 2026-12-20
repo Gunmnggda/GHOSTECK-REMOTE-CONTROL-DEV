@@ -19,14 +19,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,8 +54,8 @@ import com.nexusremote.agent.R
 import kotlinx.coroutines.delay
 
 /**
- * Animasi masuk video mata ASCII/matrix merah asli beserta suara aslinya untuk Agent APK.
- * Menggantikan animasi pintu ganda sebelumnya secara menyeluruh.
+ * Halaman pembuka video mata ASCII/matrix merah asli beserta suara aslinya untuk Agent APK.
+ * Memutar terus tanpa tombol lewati hingga pengguna mengetuk layar untuk masuk.
  */
 @Composable
 fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
@@ -65,12 +63,13 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
     val haptic = LocalHapticFeedback.current
 
     var completionDispatched by remember { mutableStateOf(false) }
-    var showSkip by remember { mutableStateOf(false) }
+    var showTapHint by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf(false) }
     val fadeOutAlpha = remember { Animatable(1f) }
     var triggerExit by remember { mutableStateOf(false) }
 
     val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
+    val screenInteraction = remember { MutableInteractionSource() }
 
     val dispatchFinish: () -> Unit = {
         if (!triggerExit && !completionDispatched) {
@@ -79,8 +78,8 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        delay(1600L)
-        showSkip = true
+        delay(600L)
+        showTapHint = true
     }
 
     LaunchedEffect(playbackError) {
@@ -88,11 +87,6 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
             delay(650L)
             dispatchFinish()
         }
-    }
-
-    LaunchedEffect(Unit) {
-        delay(16500L)
-        dispatchFinish()
     }
 
     LaunchedEffect(triggerExit) {
@@ -129,15 +123,15 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
         Uri.parse("android.resource://${context.packageName}/${R.raw.nexus_eye_intro}")
     }
 
-    val pulseTransition = rememberInfiniteTransition(label = "agent_eye_skip_pulse")
-    val skipGlow by pulseTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 0.92f,
+    val pulseTransition = rememberInfiniteTransition(label = "agent_eye_tap_hint_pulse")
+    val hintAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.88f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            animation = tween(durationMillis = 1350, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "skipGlow",
+        label = "hintAlpha",
     )
 
     BoxWithConstraints(
@@ -145,8 +139,16 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
             .fillMaxSize()
             .background(Color.Black)
             .graphicsLayer { alpha = fadeOutAlpha.value }
+            .clickable(
+                interactionSource = screenInteraction,
+                indication = null,
+                role = Role.Button,
+            ) {
+                runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                dispatchFinish()
+            }
             .semantics {
-                contentDescription = "Animasi masuk mata NEXUS Agent dengan audio asli."
+                contentDescription = "Halaman pembuka animasi mata NEXUS Agent dengan audio asli. Ketuk layar untuk masuk."
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -178,7 +180,7 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
                                 )
                                 setDataSource(ctx, videoUri)
                                 setDisplay(holder)
-                                isLooping = false
+                                isLooping = true
                                 setVolume(1f, 1f)
                                 setOnVideoSizeChangedListener { player, vw, vh ->
                                     if (vw > 0 && vh > 0 && container.width > 0 && container.height > 0) {
@@ -203,9 +205,6 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
                                     if (!completionDispatched && !triggerExit) {
                                         player.start()
                                     }
-                                }
-                                setOnCompletionListener {
-                                    dispatchFinish()
                                 }
                                 setOnErrorListener { _, _, _ ->
                                     playbackError = true
@@ -257,51 +256,31 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0x99000000),
+                        0.0f to Color(0x80000000),
                         0.16f to Color.Transparent,
-                        0.84f to Color.Transparent,
-                        1.0f to Color(0xBB000000),
+                        0.82f to Color.Transparent,
+                        1.0f to Color(0xBA000000),
                     ),
                 ),
         )
 
         AnimatedVisibility(
-            visible = showSkip && !triggerExit,
-            enter = fadeIn(tween(380)),
+            visible = showTapHint && !triggerExit,
+            enter = fadeIn(tween(550)),
             exit = fadeOut(tween(180)),
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 22.dp, bottom = 36.dp),
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 34.dp),
         ) {
-            val interactionSource = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x990B0204))
-                    .border(
-                        width = 1.dp,
-                        color = Color(0xFFEF4444).copy(alpha = skipGlow * 0.72f),
-                        shape = RoundedCornerShape(999.dp),
-                    )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                    ) {
-                        runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                        dispatchFinish()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = "LEWATI ›",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.6.sp,
-                    color = Color(0xFFFEE2E2).copy(alpha = skipGlow),
-                )
-            }
+            Text(
+                text = "KETUK LAYAR UNTUK MASUK",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 2.sp,
+                color = Color(0xFFFEE2E2).copy(alpha = hintAlpha),
+            )
         }
     }
 }
