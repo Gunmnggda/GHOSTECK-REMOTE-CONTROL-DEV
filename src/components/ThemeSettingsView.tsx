@@ -14,12 +14,25 @@ import crimsonLadyUrl from '../assets/images/nexus_theme_crimson_lady.jpg';
 import saitamaSuitUrl from '../assets/images/nexus_theme_saitama_suit.jpg';
 import saitamaChibiUrl from '../assets/images/nexus_theme_saitama_chibi.jpg';
 import saitamaMangaUrl from '../assets/images/nexus_theme_saitama_manga.jpg';
+import robotMascotUrl from '../assets/images/nexus_theme_robot_mascot.png';
+import robotAvatarUrl from '../assets/images/nexus_theme_robot_avatar.png';
 
 const TRANSPARENCY_PRESETS = [
   { label: '15%', value: 0.15 },
   { label: '50%', value: 0.50 },
   { label: '75%', value: 0.75 },
   { label: '90%', value: 0.90 },
+];
+
+const HUE_PRESETS = [
+  { label: 'Asli', deg: 0, color: '#38BDF8' },
+  { label: 'Ungu', deg: 30, color: '#818CF8' },
+  { label: 'Magenta', deg: 85, color: '#E879F9' },
+  { label: 'Mawar', deg: 145, color: '#FB7185' },
+  { label: 'Oranye', deg: 195, color: '#FB923C' },
+  { label: 'Emas', deg: 230, color: '#FACC15' },
+  { label: 'Zamrud', deg: 295, color: '#34D399' },
+  { label: 'Toska', deg: 335, color: '#2DD4BF' },
 ];
 
 export const ThemeSettingsView: React.FC = () => {
@@ -77,7 +90,14 @@ export const ThemeSettingsView: React.FC = () => {
     }
     if (style === 'KACA_CAIR_BENING') {
       return (
-        <div className="relative h-24 rounded-2xl overflow-hidden border border-blue-300/60 bg-[#020718]">
+        <div
+          className="relative h-24 rounded-2xl overflow-hidden border border-blue-300/60 bg-[#020718]"
+          style={
+            activeStyle === style && config.themeHueShift
+              ? { filter: `hue-rotate(${config.themeHueShift}deg)` }
+              : undefined
+          }
+        >
           <img
             src={cobaltLiquidWallpaperUrl}
             alt="Kaca Cair Bening"
@@ -87,6 +107,41 @@ export const ThemeSettingsView: React.FC = () => {
           <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
             <span className="text-[10px] font-mono tracking-widest text-blue-200 font-bold">| KOBALT</span>
             <span className="px-2 py-0.5 rounded-full bg-blue-500 border border-blue-200/70 text-white text-[9px] font-bold">
+              Tombol
+            </span>
+          </div>
+        </div>
+      );
+    }
+    if (style === 'KACA_BIRU_ROBOT') {
+      return (
+        <div
+          className="relative h-24 rounded-2xl overflow-hidden border border-sky-300/75 bg-[#02091E]"
+          style={
+            activeStyle === style && config.themeHueShift
+              ? { filter: `hue-rotate(${config.themeHueShift}deg)` }
+              : undefined
+          }
+        >
+          <img
+            src={cobaltLiquidWallpaperUrl}
+            alt="Kaca Biru"
+            className="w-full h-full object-cover object-center"
+          />
+          <img
+            src={robotMascotUrl}
+            alt="Maskot Robot NEXUS"
+            className="absolute right-0 -top-1 h-24 w-28 object-contain opacity-95"
+          />
+          <img
+            src={robotAvatarUrl}
+            alt="Ikon Robot"
+            className="absolute top-2 left-2.5 w-7 h-7 rounded-full border border-sky-300/80 shadow-md"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#02091E]/80 via-transparent to-transparent" />
+          <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
+            <span className="text-[10px] font-mono tracking-widest text-sky-200 font-bold">| KACA BIRU</span>
+            <span className="px-2 py-0.5 rounded-full bg-sky-500 border border-sky-200/80 text-white text-[9px] font-bold">
               Tombol
             </span>
           </div>
@@ -247,7 +302,7 @@ export const ThemeSettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* 1. Theme Selection Cards (7 Official Themes) */}
+      {/* 1. Theme Selection Cards (8 Official Themes) */}
       <section className="glass-panel p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           {activeStyle === 'KACA_GELAP_ANIME' ? (
@@ -259,8 +314,8 @@ export const ThemeSettingsView: React.FC = () => {
           ) : (
             <span
               className={`w-1 h-4 rounded-full ${
-                activeStyle === 'KACA_CAIR_BENING'
-                  ? 'bg-blue-400'
+                activeStyle === 'KACA_CAIR_BENING' || activeStyle === 'KACA_BIRU_ROBOT'
+                  ? 'bg-sky-400'
                   : activeStyle === 'DETEKTIF_CONAN_KOMIK'
                     ? 'bg-amber-400'
                     : activeStyle === 'PUTRI_PITA_MERAH'
@@ -272,7 +327,7 @@ export const ThemeSettingsView: React.FC = () => {
           <div>
             <h3 className="text-sm font-semibold text-white">1. Pilihan Tema Tampilan</h3>
             <p className="text-xs text-zinc-300/80">
-              Ketuk salah satu dari 7 tema resmi — seluruh tampilan dasbor, bentuk panel, tombol & warna ikut berubah otomatis
+              Ketuk salah satu dari 8 tema resmi — seluruh tampilan dasbor, bentuk panel, tombol & warna ikut berubah otomatis
             </p>
           </div>
         </div>
@@ -283,8 +338,8 @@ export const ThemeSettingsView: React.FC = () => {
             const selectedClass =
               option.id === 'MANGA_KERTAS_KOMIK'
                 ? 'bg-[#EFE1C6] border-2 border-[#111111] rounded-md shadow-[4px_4px_0_#111111]'
-                : option.id === 'KACA_CAIR_BENING'
-                  ? 'bg-blue-500/20 border-blue-300/85 shadow-[0_0_24px_-6px_rgba(59,130,246,0.55)]'
+                : option.id === 'KACA_CAIR_BENING' || option.id === 'KACA_BIRU_ROBOT'
+                  ? 'bg-sky-500/20 border-sky-300/85 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]'
                   : option.id === 'DETEKTIF_CONAN_KOMIK'
                     ? 'bg-amber-500/18 border-amber-400/85 shadow-[0_0_24px_-6px_rgba(251,191,36,0.48)]'
                     : option.id === 'SAITAMA_KOMIK'
@@ -295,8 +350,8 @@ export const ThemeSettingsView: React.FC = () => {
             const checkClass =
               option.id === 'MANGA_KERTAS_KOMIK'
                 ? 'bg-[#111111] border-[#111111] text-[#FCF8EF]'
-                : option.id === 'KACA_CAIR_BENING'
-                  ? 'bg-blue-500 border-blue-200 text-white'
+                : option.id === 'KACA_CAIR_BENING' || option.id === 'KACA_BIRU_ROBOT'
+                  ? 'bg-sky-500 border-sky-200 text-white'
                   : option.id === 'DETEKTIF_CONAN_KOMIK'
                     ? 'bg-amber-400 border-amber-200 text-zinc-950'
                     : option.id === 'SAITAMA_KOMIK'
@@ -336,6 +391,56 @@ export const ThemeSettingsView: React.FC = () => {
             );
           })}
         </div>
+      </section>
+
+      {/* 1b. Warna Tema (Gambar Tetap Sama) */}
+      <section className="glass-panel p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Warna Tema (Gambar Tetap Sama)</h3>
+            <p className="text-xs text-zinc-300/80 mt-0.5">
+              Hanya warna wallpaper, pendar & bingkai kaca yang berubah. Gambar tema tetap sama.
+            </p>
+          </div>
+          <span className="text-xs font-mono font-semibold text-white tabular-nums">
+            {Math.round(config.themeHueShift)}°
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {HUE_PRESETS.map((preset) => {
+            const active = Math.abs(config.themeHueShift - preset.deg) < 10;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => updateConfig({ themeHueShift: preset.deg })}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                  active
+                    ? 'border-white/85 bg-white/15 text-white font-semibold'
+                    : 'border-white/18 bg-white/[0.04] text-zinc-200 hover:border-white/45'
+                }`}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: preset.color }}
+                />
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <input
+          type="range"
+          min={0}
+          max={360}
+          step={1}
+          value={Math.round(config.themeHueShift)}
+          onChange={(e) => updateConfig({ themeHueShift: Number(e.target.value) })}
+          className="w-full accent-white cursor-pointer"
+          aria-label="Geser warna tema"
+        />
       </section>
 
       {/* 2. Transparency & Optical Glass Sliders */}

@@ -39,7 +39,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   const { config } = useGlassTheme();
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
   const isAnime = config.backgroundStyle === 'KACA_GELAP_ANIME';
-  const isCobalt = config.backgroundStyle === 'KACA_CAIR_BENING';
+  const isCobalt =
+    config.backgroundStyle === 'KACA_CAIR_BENING' ||
+    config.backgroundStyle === 'KACA_BIRU_ROBOT';
   const isConan = config.backgroundStyle === 'DETEKTIF_CONAN_KOMIK';
   const isSaitama = config.backgroundStyle === 'SAITAMA_KOMIK';
   const isCrimson = config.backgroundStyle === 'PUTRI_PITA_MERAH';

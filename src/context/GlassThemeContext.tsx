@@ -5,6 +5,7 @@ export type WebBackgroundStyle =
   | 'KACA_GELAP_ANIME'
   | 'KACA_BENING'
   | 'KACA_CAIR_BENING'
+  | 'KACA_BIRU_ROBOT'
   | 'DETEKTIF_CONAN_KOMIK'
   | 'SAITAMA_KOMIK'
   | 'PUTRI_PITA_MERAH';
@@ -42,6 +43,12 @@ export const WEB_THEME_OPTIONS: WebThemeOption[] = [
     badge: 'Cobalt Liquid',
   },
   {
+    id: 'KACA_BIRU_ROBOT',
+    label: 'Kaca Biru',
+    subtitle: 'Kaca cair biru menyala dengan maskot robot NEXUS mengambang & tepi kaca bersinar',
+    badge: 'Robot Glass',
+  },
+  {
     id: 'DETEKTIF_CONAN_KOMIK',
     label: 'Detektif Conan Komik',
     subtitle: 'Panel arsip detektif sepia-noir berbingkai ganda emas, titik halftone & aksen dasi kupu-kupu merah',
@@ -70,6 +77,7 @@ export interface NexusGlassWebConfig {
   reducedAnimation: boolean;
   glassRadius: number; // 12..32 px
   backgroundStyle: WebBackgroundStyle;
+  themeHueShift: number; // 0..360 deg
   dynamicLightEffects: boolean;
   monitoringRetentionCap: number; // 15 | 30 | 60
   autoRefreshEnabled: boolean;
@@ -85,6 +93,7 @@ export const DEFAULT_GLASS_CONFIG: NexusGlassWebConfig = {
   reducedAnimation: false,
   glassRadius: 24,
   backgroundStyle: 'KACA_BENING',
+  themeHueShift: 0,
   dynamicLightEffects: true,
   monitoringRetentionCap: 60,
   autoRefreshEnabled: true,
@@ -126,6 +135,12 @@ const BACKGROUND_VARS: Record<WebBackgroundStyle, ThemePaletteVars> = {
     glow2: 'rgba(56, 189, 248, 0.18)',
     glow3: 'rgba(29, 78, 216, 0.20)',
   },
+  KACA_BIRU_ROBOT: {
+    bg: '#02091E',
+    glow1: 'rgba(56, 189, 248, 0.30)',
+    glow2: 'rgba(96, 165, 250, 0.24)',
+    glow3: 'rgba(37, 99, 235, 0.24)',
+  },
   DETEKTIF_CONAN_KOMIK: {
     bg: '#070504',
     glow1: 'rgba(251, 191, 36, 0.22)',
@@ -152,6 +167,7 @@ function migrateBackgroundStyle(rawStyle: unknown): WebBackgroundStyle {
     rawStyle === 'KACA_GELAP_ANIME' ||
     rawStyle === 'KACA_BENING' ||
     rawStyle === 'KACA_CAIR_BENING' ||
+    rawStyle === 'KACA_BIRU_ROBOT' ||
     rawStyle === 'DETEKTIF_CONAN_KOMIK' ||
     rawStyle === 'SAITAMA_KOMIK' ||
     rawStyle === 'PUTRI_PITA_MERAH'
@@ -168,9 +184,62 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+function normalizeHue(deg: unknown): number {
+  if (typeof deg !== 'number' || !Number.isFinite(deg)) return 0;
+  let h = deg % 360;
+  if (h < 0) h += 360;
+  return h;
+}
+
+function rotateRgbHue(r: number, g: number, b: number, deg: number): [number, number, number] {
+  const norm = normalizeHue(deg);
+  if (norm < 0.5 || norm > 359.5) return [r, g, b];
+  const rad = (norm * Math.PI) / 180;
+  const cosA = Math.cos(rad);
+  const sinA = Math.sin(rad);
+  const nr =
+    r * (0.213 + cosA * 0.787 - sinA * 0.213) +
+    g * (0.715 - cosA * 0.715 - sinA * 0.715) +
+    b * (0.072 - cosA * 0.072 + sinA * 0.928);
+  const ng =
+    r * (0.213 - cosA * 0.213 + sinA * 0.143) +
+    g * (0.715 + cosA * 0.285 + sinA * 0.14) +
+    b * (0.072 - cosA * 0.072 - sinA * 0.283);
+  const nb =
+    r * (0.213 - cosA * 0.213 - sinA * 0.787) +
+    g * (0.715 - cosA * 0.715 + sinA * 0.715) +
+    b * (0.072 + cosA * 0.928 + sinA * 0.072);
+  return [
+    clamp(Math.round(nr), 0, 255),
+    clamp(Math.round(ng), 0, 255),
+    clamp(Math.round(nb), 0, 255),
+  ];
+}
+
+function shiftCssColorHue(color: string, deg: number): string {
+  const norm = normalizeHue(deg);
+  if (norm < 0.5 || norm > 359.5) return color;
+  const rgbaMatch = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  if (rgbaMatch) {
+    const [nr, ng, nb] = rotateRgbHue(Number(rgbaMatch[1]), Number(rgbaMatch[2]), Number(rgbaMatch[3]), norm);
+    const a = rgbaMatch[4];
+    return a !== undefined ? `rgba(${nr}, ${ng}, ${nb}, ${a})` : `rgb(${nr}, ${ng}, ${nb})`;
+  }
+  const hexMatch = color.match(/^#([0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const hex = hexMatch[1];
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    const [nr, ng, nb] = rotateRgbHue(r, g, b, norm);
+    return `rgb(${nr}, ${ng}, ${nb})`;
+  }
+  return color;
+}
+
 function loadConfig(): NexusGlassWebConfig {
   try {
-    let raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('nexus_liquid_glass_config_backup');
     if (!raw) {
       for (const oldKey of LEGACY_STORAGE_KEYS) {
         const legacy = localStorage.getItem(oldKey);
@@ -211,6 +280,7 @@ function loadConfig(): NexusGlassWebConfig {
         32
       ),
       backgroundStyle: migrateBackgroundStyle(parsed.backgroundStyle),
+      themeHueShift: normalizeHue(parsed.themeHueShift),
     };
   } catch {
     return DEFAULT_GLASS_CONFIG;
@@ -238,17 +308,23 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      const serialized = JSON.stringify(config);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      localStorage.setItem('nexus_liquid_glass_config_backup', serialized);
     } catch {
       // ignore storage quota errors
     }
 
     const root = document.documentElement;
-    root.setAttribute('data-nexus-theme', config.backgroundStyle);
+    // Mirror cobalt CSS rules automatically for KACA_BIRU_ROBOT while keeping distinct data attribute
+    root.setAttribute('data-nexus-theme', config.backgroundStyle === 'KACA_BIRU_ROBOT' ? 'KACA_CAIR_BENING' : config.backgroundStyle);
+    root.setAttribute('data-nexus-variant', config.backgroundStyle);
 
     // 1.0 - transparency mirrors Android GlassSettingsStore opacity factor (0.05..0.85)
     const opacityFactor = clamp(1 - config.glassTransparency, 0.05, 0.85);
     const bgSpec = BACKGROUND_VARS[config.backgroundStyle];
+    const hue = normalizeHue(config.themeHueShift);
+    const sc = (c: string) => (config.backgroundStyle === 'MANGA_KERTAS_KOMIK' ? c : shiftCssColorHue(c, hue));
 
     if (config.backgroundStyle === 'MANGA_KERTAS_KOMIK') {
       root.style.setProperty('--nexus-glass-top', 'rgba(251, 246, 236, 0.96)');
@@ -256,15 +332,18 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-glass-bottom', 'rgba(236, 222, 196, 0.96)');
       root.style.setProperty('--nexus-border-color', '#111111');
       root.style.setProperty('--nexus-radius', '6px');
-    } else if (config.backgroundStyle === 'KACA_CAIR_BENING') {
-      // Sapphire cobalt wet liquid glass matching photo 3
-      const topA = clamp(0.11 + opacityFactor * 0.24, 0.11, 0.36);
-      const midA = clamp(0.08 + opacityFactor * 0.26, 0.08, 0.34);
-      const botA = clamp(0.16 + opacityFactor * 0.36, 0.16, 0.56);
-      root.style.setProperty('--nexus-glass-top', `rgba(59, 130, 246, ${topA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-mid', `rgba(21, 56, 136, ${midA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-bottom', `rgba(4, 14, 46, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(147, 197, 253, ${clamp(config.borderOpacity + 0.12, 0.2, 0.85).toFixed(3)})`);
+    } else if (config.backgroundStyle === 'KACA_CAIR_BENING' || config.backgroundStyle === 'KACA_BIRU_ROBOT') {
+      const isRobot = config.backgroundStyle === 'KACA_BIRU_ROBOT';
+      const topA = clamp((isRobot ? 0.14 : 0.11) + opacityFactor * 0.24, 0.11, 0.40);
+      const midA = clamp((isRobot ? 0.10 : 0.08) + opacityFactor * 0.26, 0.08, 0.38);
+      const botA = clamp((isRobot ? 0.18 : 0.16) + opacityFactor * 0.36, 0.16, 0.58);
+      root.style.setProperty('--nexus-glass-top', sc(`rgba(59, 130, 246, ${topA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-mid', sc(`rgba(21, 56, 136, ${midA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-bottom', sc(`rgba(4, 14, 46, ${botA.toFixed(3)})`));
+      root.style.setProperty(
+        '--nexus-border-color',
+        sc(`rgba(${isRobot ? '96, 197, 255' : '147, 197, 253'}, ${clamp(config.borderOpacity + (isRobot ? 0.24 : 0.12), 0.2, 0.92).toFixed(3)})`)
+      );
       root.style.setProperty('--nexus-radius', `${clamp(config.glassRadius, 20, 30)}px`);
     } else if (config.backgroundStyle === 'KACA_GELAP_ANIME') {
       // Smoked dark obsidian glass with sharper manga beveled geometry
@@ -281,30 +360,30 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const topA = clamp(0.22 + opacityFactor * 0.42, 0.22, 0.72);
       const midA = clamp(0.32 + opacityFactor * 0.46, 0.32, 0.82);
       const botA = clamp(0.46 + opacityFactor * 0.46, 0.46, 0.90);
-      root.style.setProperty('--nexus-glass-top', `rgba(38, 27, 18, ${topA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-mid', `rgba(18, 12, 8, ${midA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-bottom', `rgba(7, 5, 4, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(251, 191, 36, ${clamp(config.borderOpacity + 0.22, 0.35, 0.92).toFixed(3)})`);
+      root.style.setProperty('--nexus-glass-top', sc(`rgba(38, 27, 18, ${topA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-mid', sc(`rgba(18, 12, 8, ${midA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-bottom', sc(`rgba(7, 5, 4, ${botA.toFixed(3)})`));
+      root.style.setProperty('--nexus-border-color', sc(`rgba(251, 191, 36, ${clamp(config.borderOpacity + 0.22, 0.35, 0.92).toFixed(3)})`));
       root.style.setProperty('--nexus-radius', '12px');
     } else if (config.backgroundStyle === 'SAITAMA_KOMIK') {
       // High-contrast charcoal action-manga ink panels + hero yellow rim
       const topA = clamp(0.24 + opacityFactor * 0.42, 0.24, 0.74);
       const midA = clamp(0.34 + opacityFactor * 0.46, 0.34, 0.84);
       const botA = clamp(0.48 + opacityFactor * 0.44, 0.48, 0.92);
-      root.style.setProperty('--nexus-glass-top', `rgba(28, 28, 34, ${topA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-mid', `rgba(12, 12, 16, ${midA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-bottom', `rgba(6, 6, 8, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(250, 204, 21, ${clamp(config.borderOpacity + 0.28, 0.48, 0.96).toFixed(3)})`);
+      root.style.setProperty('--nexus-glass-top', sc(`rgba(28, 28, 34, ${topA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-mid', sc(`rgba(12, 12, 16, ${midA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-bottom', sc(`rgba(6, 6, 8, ${botA.toFixed(3)})`));
+      root.style.setProperty('--nexus-border-color', sc(`rgba(250, 204, 21, ${clamp(config.borderOpacity + 0.28, 0.48, 0.96).toFixed(3)})`));
       root.style.setProperty('--nexus-radius', '10px');
     } else if (config.backgroundStyle === 'PUTRI_PITA_MERAH') {
       // Deep velvet ruby-obsidian couture silk glass + soft rounded corners
       const topA = clamp(0.18 + opacityFactor * 0.40, 0.18, 0.66);
       const midA = clamp(0.28 + opacityFactor * 0.44, 0.28, 0.76);
       const botA = clamp(0.42 + opacityFactor * 0.46, 0.42, 0.88);
-      root.style.setProperty('--nexus-glass-top', `rgba(56, 9, 23, ${topA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-mid', `rgba(24, 4, 11, ${midA.toFixed(3)})`);
-      root.style.setProperty('--nexus-glass-bottom', `rgba(9, 2, 5, ${botA.toFixed(3)})`);
-      root.style.setProperty('--nexus-border-color', `rgba(244, 63, 94, ${clamp(config.borderOpacity + 0.16, 0.26, 0.88).toFixed(3)})`);
+      root.style.setProperty('--nexus-glass-top', sc(`rgba(56, 9, 23, ${topA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-mid', sc(`rgba(24, 4, 11, ${midA.toFixed(3)})`));
+      root.style.setProperty('--nexus-glass-bottom', sc(`rgba(9, 2, 5, ${botA.toFixed(3)})`));
+      root.style.setProperty('--nexus-border-color', sc(`rgba(244, 63, 94, ${clamp(config.borderOpacity + 0.16, 0.26, 0.88).toFixed(3)})`));
       root.style.setProperty('--nexus-radius', `${clamp(config.glassRadius + 4, 24, 34)}px`);
     } else {
       // Pure neutral clear crystal glass matching photo 2 (zero color tint)
@@ -318,6 +397,7 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       root.style.setProperty('--nexus-radius', `${config.glassRadius}px`);
     }
 
+    root.style.setProperty('--nexus-hue-shift', `${hue}deg`);
     root.style.setProperty('--nexus-blur', config.backgroundStyle === 'MANGA_KERTAS_KOMIK' ? '0px' : `${config.blurIntensity}px`);
     root.style.setProperty('--nexus-border-alpha', `${config.borderOpacity}`);
     root.style.setProperty('--nexus-glow-opacity', `${config.glowIntensity}`);
@@ -333,10 +413,10 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       '--nexus-caustic-alpha',
       config.dynamicLightEffects ? `${(0.14 + config.glowIntensity * 0.20).toFixed(3)}` : '0.08'
     );
-    root.style.setProperty('--nexus-bg-base', bgSpec.bg);
-    root.style.setProperty('--nexus-glow-1', bgSpec.glow1);
-    root.style.setProperty('--nexus-glow-2', bgSpec.glow2);
-    root.style.setProperty('--nexus-glow-3', bgSpec.glow3);
+    root.style.setProperty('--nexus-bg-base', sc(bgSpec.bg));
+    root.style.setProperty('--nexus-glow-1', sc(bgSpec.glow1));
+    root.style.setProperty('--nexus-glow-2', sc(bgSpec.glow2));
+    root.style.setProperty('--nexus-glow-3', sc(bgSpec.glow3));
   }, [config]);
 
   const updateConfig = (patch: Partial<NexusGlassWebConfig>) => {

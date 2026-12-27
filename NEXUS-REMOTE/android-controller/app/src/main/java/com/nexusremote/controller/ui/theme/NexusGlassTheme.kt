@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -40,13 +41,58 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nexusremote.controller.R
+import kotlin.math.cos
+import kotlin.math.sin
+
+fun shiftColorHue(color: Color, degrees: Float): Color {
+    val norm = ((degrees % 360f) + 360f) % 360f
+    if (norm < 0.5f || norm > 359.5f || color.alpha <= 0.001f) return color
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    // Preserve monochrome whites/blacks/neutrals cleanly
+    if (hsv[1] < 0.06f) return color
+    hsv[0] = (hsv[0] + norm) % 360f
+    return Color(android.graphics.Color.HSVToColor((color.alpha * 255f).toInt().coerceIn(0, 255), hsv))
+}
+
+fun hueShiftColorMatrix(degrees: Float): ColorMatrix {
+    val rad = Math.toRadians((((degrees % 360f) + 360f) % 360f).toDouble())
+    val cosA = cos(rad).toFloat()
+    val sinA = sin(rad).toFloat()
+    val lumR = 0.213f
+    val lumG = 0.715f
+    val lumB = 0.072f
+    return ColorMatrix(
+        floatArrayOf(
+            lumR + cosA * (1f - lumR) + sinA * (-lumR),
+            lumG + cosA * (-lumG) + sinA * (-lumG),
+            lumB + cosA * (-lumB) + sinA * (1f - lumB),
+            0f, 0f,
+
+            lumR + cosA * (-lumR) + sinA * 0.143f,
+            lumG + cosA * (1f - lumG) + sinA * 0.140f,
+            lumB + cosA * (-lumB) + sinA * (-0.283f),
+            0f, 0f,
+
+            lumR + cosA * (-lumR) + sinA * (-(1f - lumR)),
+            lumG + cosA * (-lumG) + sinA * lumG,
+            lumB + cosA * (1f - lumB) + sinA * lumB,
+            0f, 0f,
+
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+}
 
 object NexusColors {
     val IsPureClear: Boolean
@@ -70,88 +116,129 @@ object NexusColors {
     val IsMangaPaper: Boolean
         @Composable get() = LocalGlassConfig.current.backgroundStyle.isMangaPaper
 
+    val IsRobotGlass: Boolean
+        @Composable get() = LocalGlassConfig.current.backgroundStyle.isRobotGlass
+
     val CanvasDeep: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFFFCF8EF)
-            IsCobaltLiquid -> Color(0xFF030A1C)
-            IsConanComic -> Color(0xFF0D0A08)
-            IsSaitamaComic -> Color(0xFF09090C)
-            IsCrimsonLady -> Color(0xFF090205)
-            IsAnimeDark -> Color(0xFF050507)
-            else -> Color(0xFF040507)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFFFCF8EF)
+                IsRobotGlass -> Color(0xFF02091E)
+                IsCobaltLiquid -> Color(0xFF030A1C)
+                IsConanComic -> Color(0xFF0D0A08)
+                IsSaitamaComic -> Color(0xFF09090C)
+                IsCrimsonLady -> Color(0xFF090205)
+                IsAnimeDark -> Color(0xFF050507)
+                else -> Color(0xFF040507)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val GlassSurfaceTop: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFFFCF8EF)
-            IsCobaltLiquid -> Color(0x52164296)
-            IsConanComic -> Color(0x8E1E1712)
-            IsSaitamaComic -> Color(0x94191920)
-            IsCrimsonLady -> Color(0x8C2B0713)
-            IsAnimeDark -> Color(0x880B0C10)
-            else -> Color(0x28FFFFFF)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFFFCF8EF)
+                IsRobotGlass -> Color(0x5C1954B8)
+                IsCobaltLiquid -> Color(0x52164296)
+                IsConanComic -> Color(0x8E1E1712)
+                IsSaitamaComic -> Color(0x94191920)
+                IsCrimsonLady -> Color(0x8C2B0713)
+                IsAnimeDark -> Color(0x880B0C10)
+                else -> Color(0x28FFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val GlassSurfaceBottom: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFFF4E9D4)
-            IsCobaltLiquid -> Color(0x40071842)
-            IsConanComic -> Color(0x9C0B0806)
-            IsSaitamaComic -> Color(0xA407070A)
-            IsCrimsonLady -> Color(0x9E0A0205)
-            IsAnimeDark -> Color(0x9A040406)
-            else -> Color(0x14FFFFFF)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFFF4E9D4)
+                IsRobotGlass -> Color(0x4A081F54)
+                IsCobaltLiquid -> Color(0x40071842)
+                IsConanComic -> Color(0x9C0B0806)
+                IsSaitamaComic -> Color(0xA407070A)
+                IsCrimsonLady -> Color(0x9E0A0205)
+                IsAnimeDark -> Color(0x9A040406)
+                else -> Color(0x14FFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val InnerSurface: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFFF0E3CA)
-            IsCobaltLiquid -> Color(0x36103278)
-            IsConanComic -> Color(0x6C1A1410)
-            IsSaitamaComic -> Color(0x6E141419)
-            IsCrimsonLady -> Color(0x5C2D0814)
-            IsAnimeDark -> Color(0x660B0C10)
-            else -> Color(0x18FFFFFF)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFFF0E3CA)
+                IsRobotGlass -> Color(0x3E113A8E)
+                IsCobaltLiquid -> Color(0x36103278)
+                IsConanComic -> Color(0x6C1A1410)
+                IsSaitamaComic -> Color(0x6E141419)
+                IsCrimsonLady -> Color(0x5C2D0814)
+                IsAnimeDark -> Color(0x660B0C10)
+                else -> Color(0x18FFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val GlassBorder: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF111111)
-            IsCobaltLiquid -> Color(0x7893C5FD)
-            IsConanComic -> Color(0x88FBBF24)
-            IsSaitamaComic -> Color(0x8CFACC15)
-            IsCrimsonLady -> Color(0x88F43F5E)
-            else -> Color(0x66FFFFFF)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF111111)
+                IsRobotGlass -> Color(0x9660C5FF)
+                IsCobaltLiquid -> Color(0x7893C5FD)
+                IsConanComic -> Color(0x88FBBF24)
+                IsSaitamaComic -> Color(0x8CFACC15)
+                IsCrimsonLady -> Color(0x88F43F5E)
+                else -> Color(0x66FFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val CyanAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF111111)
-            IsCobaltLiquid -> Color(0xFF93C5FD)
-            IsConanComic -> Color(0xFFFBBF24)
-            IsSaitamaComic -> Color(0xFFFACC15)
-            IsCrimsonLady -> Color(0xFFF43F5E)
-            else -> Color(0xFFFFFFFF)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF111111)
+                IsRobotGlass -> Color(0xFF38BDF8)
+                IsCobaltLiquid -> Color(0xFF93C5FD)
+                IsConanComic -> Color(0xFFFBBF24)
+                IsSaitamaComic -> Color(0xFFFACC15)
+                IsCrimsonLady -> Color(0xFFF43F5E)
+                else -> Color(0xFFFFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val BlueAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF2E2720)
-            IsCobaltLiquid -> Color(0xFF60A5FA)
-            IsConanComic -> Color(0xFFEF4444)
-            IsSaitamaComic -> Color(0xFFEF4444)
-            IsCrimsonLady -> Color(0xFFFCA5A5)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF2E2720)
+                IsCobaltLiquid -> Color(0xFF60A5FA)
+                IsConanComic -> Color(0xFFEF4444)
+                IsSaitamaComic -> Color(0xFFEF4444)
+                IsCrimsonLady -> Color(0xFFFCA5A5)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val VioletAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF544738)
-            IsCobaltLiquid -> Color(0xFF38BDF8)
-            IsConanComic -> Color(0xFFFDE68A)
-            IsSaitamaComic -> Color(0xFFFEF08A)
-            IsCrimsonLady -> Color(0xFFE11D48)
-            else -> Color(0xFFD4D4D8)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF544738)
+                IsCobaltLiquid -> Color(0xFF38BDF8)
+                IsConanComic -> Color(0xFFFDE68A)
+                IsSaitamaComic -> Color(0xFFFEF08A)
+                IsCrimsonLady -> Color(0xFFE11D48)
+                else -> Color(0xFFD4D4D8)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val EmeraldOk: Color
@@ -335,6 +422,16 @@ fun GlassBackgroundCanvas(
     val isSaitamaComic = style.isSaitamaComic
     val isCrimsonLady = style.isCrimsonLady
     val isMangaPaper = style.isMangaPaper
+    val isRobotGlass = style.isRobotGlass
+    val hueShift = cfg.themeHueShift
+    val hueColorFilter = remember(hueShift) {
+        if (hueShift != 0f) ColorFilter.colorMatrix(hueShiftColorMatrix(hueShift)) else null
+    }
+    val shiftedTop = shiftColorHue(style.topColor, hueShift)
+    val shiftedMid = shiftColorHue(style.midColor, hueShift)
+    val shiftedBottom = shiftColorHue(style.bottomColor, hueShift)
+    val shiftedPrimaryGlow = shiftColorHue(style.primaryGlow, hueShift)
+    val shiftedSecondaryGlow = shiftColorHue(style.secondaryGlow, hueShift)
 
     val glowAlpha = if (isCobaltLiquid || isConanComic || isSaitamaComic || isCrimsonLady) {
         (0.14f + cfg.glowIntensity * 0.24f).coerceIn(0f, 0.42f)
@@ -367,7 +464,7 @@ fun GlassBackgroundCanvas(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(style.topColor, style.midColor, style.bottomColor)
+                    colors = listOf(shiftedTop, shiftedMid, shiftedBottom)
                 )
             )
     ) {
@@ -426,6 +523,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.92f)
                 )
                 Box(
@@ -448,16 +546,34 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.Center,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.96f)
                 )
+                if (isRobotGlass) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 8.dp + (driftOffset * 0.25f).dp, y = 48.dp + (driftOffset * 0.15f).dp)
+                            .size(230.dp)
+                            .alpha(0.88f)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.nexus_theme_robot_mascot),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            colorFilter = hueColorFilter,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color(0x28020A22),
-                                0.5f to Color(0x38030C28),
-                                1.0f to Color(0x66020616)
+                                0.0f to shiftColorHue(Color(0x22020A22), hueShift),
+                                0.45f to shiftColorHue(Color(0x32030C28), hueShift),
+                                1.0f to shiftColorHue(Color(0x66020616), hueShift)
                             )
                         )
                 )
@@ -470,6 +586,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.BottomCenter,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.32f)
                 )
                 // Artwork kaca pembesar emas & merah Detektif Conan di bagian atas-tengah
@@ -478,6 +595,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.Center,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.76f)
                 )
                 Box(
@@ -485,10 +603,10 @@ fun GlassBackgroundCanvas(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color(0x16120B07),
-                                0.28f to Color(0x3A140D09),
-                                0.62f to Color(0x9E0E0A08),
-                                1.0f to Color(0xDF070504)
+                                0.0f to shiftColorHue(Color(0x16120B07), hueShift),
+                                0.28f to shiftColorHue(Color(0x3A140D09), hueShift),
+                                0.62f to shiftColorHue(Color(0x9E0E0A08), hueShift),
+                                1.0f to shiftColorHue(Color(0xDF070504), hueShift)
                             )
                         )
                 )
@@ -501,6 +619,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.Center,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.38f)
                 )
                 // Saitama berjas koran merah-mata di bagian atas untuk etalase komik
@@ -509,6 +628,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.78f)
                 )
                 Box(
@@ -516,10 +636,10 @@ fun GlassBackgroundCanvas(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color(0x1809090B),
-                                0.26f to Color(0x380A0A0E),
-                                0.58f to Color(0x9808080B),
-                                1.0f to Color(0xDE050507)
+                                0.0f to shiftColorHue(Color(0x1809090B), hueShift),
+                                0.26f to shiftColorHue(Color(0x380A0A0E), hueShift),
+                                0.58f to shiftColorHue(Color(0x9808080B), hueShift),
+                                1.0f to shiftColorHue(Color(0xDE050507), hueShift)
                             )
                         )
                 )
@@ -532,6 +652,7 @@ fun GlassBackgroundCanvas(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
+                    colorFilter = hueColorFilter,
                     modifier = Modifier.fillMaxSize().alpha(0.92f)
                 )
                 Box(
@@ -539,10 +660,10 @@ fun GlassBackgroundCanvas(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color(0x12080204),
-                                0.26f to Color(0x34100308),
-                                0.56f to Color(0x940D0206),
-                                1.0f to Color(0xDB050103)
+                                0.0f to shiftColorHue(Color(0x12080204), hueShift),
+                                0.26f to shiftColorHue(Color(0x34100308), hueShift),
+                                0.56f to shiftColorHue(Color(0x940D0206), hueShift),
+                                1.0f to shiftColorHue(Color(0xDB050103), hueShift)
                             )
                         )
                 )
@@ -594,7 +715,7 @@ fun GlassBackgroundCanvas(
                     .offset(x = 42.dp + driftOffset.dp, y = (-36).dp)
                     .size(280.dp)
                     .then(blurMod)
-                    .background(style.primaryGlow.copy(alpha = glowAlpha * if (isCobaltLiquid) 0.82f else 0.5f), CircleShape)
+                    .background(shiftedPrimaryGlow.copy(alpha = glowAlpha * if (isCobaltLiquid) 0.82f else 0.5f), CircleShape)
             )
             Box(
                 modifier = Modifier
@@ -602,7 +723,7 @@ fun GlassBackgroundCanvas(
                     .offset(x = (-48).dp - driftOffset.dp, y = 42.dp)
                     .size(300.dp)
                     .then(blurMod)
-                    .background(style.secondaryGlow.copy(alpha = glowAlpha * if (isCobaltLiquid) 0.72f else 0.4f), CircleShape)
+                    .background(shiftedSecondaryGlow.copy(alpha = glowAlpha * if (isCobaltLiquid) 0.72f else 0.4f), CircleShape)
             )
         }
         content()
@@ -696,12 +817,14 @@ fun GlassCard(
         }
 
         isCobaltLiquid -> {
+            val hue = cfg.themeHueShift
             val blueAlpha = ((1f - clarity) * 0.42f + 0.22f).coerceIn(0.20f, 0.68f)
+            val tintMult = if (style.isRobotGlass) 0.88f else 0.72f
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF1B4DB8).copy(alpha = blueAlpha * 0.72f),
-                    Color(0xFF0B2562).copy(alpha = blueAlpha * 0.64f),
-                    Color(0xFF051132).copy(alpha = blueAlpha * 0.78f)
+                    shiftColorHue(Color(0xFF1B4DB8), hue).copy(alpha = blueAlpha * tintMult),
+                    shiftColorHue(Color(0xFF0B2562), hue).copy(alpha = blueAlpha * 0.68f),
+                    shiftColorHue(Color(0xFF051132), hue).copy(alpha = blueAlpha * 0.82f)
                 )
             )
         }
@@ -720,38 +843,39 @@ fun GlassCard(
         }
     }
 
+    val cardHue = cfg.themeHueShift
     val borderColors = when {
         isMangaPaper -> listOf(Color(0xFF111111), Color(0xFF111111))
 
         isCobaltLiquid -> listOf(
             Color.White.copy(alpha = (rimOpacity * 1.45f).coerceIn(0.32f, 0.96f)),
-            Color(0xFF60A5FA).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.28f, 0.88f)),
-            Color(0xFF38BDF8).copy(alpha = (rimOpacity * 0.95f).coerceIn(0.22f, 0.75f)),
-            Color(0xFF93C5FD).copy(alpha = (rimOpacity * 1.15f).coerceIn(0.26f, 0.85f)),
+            shiftColorHue(Color(0xFF60A5FA), cardHue).copy(alpha = (rimOpacity * if (style.isRobotGlass) 1.55f else 1.25f).coerceIn(0.32f, 0.95f)),
+            shiftColorHue(Color(0xFF38BDF8), cardHue).copy(alpha = (rimOpacity * if (style.isRobotGlass) 1.30f else 0.95f).coerceIn(0.26f, 0.85f)),
+            shiftColorHue(Color(0xFF93C5FD), cardHue).copy(alpha = (rimOpacity * 1.15f).coerceIn(0.26f, 0.85f)),
             Color.White.copy(alpha = (rimOpacity * 1.45f).coerceIn(0.32f, 0.96f))
         )
 
         isConanComic -> listOf(
-            Color(0xFFFDE68A).copy(alpha = (rimOpacity * 1.65f).coerceIn(0.45f, 0.96f)),
-            Color(0xFFFBBF24).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.35f, 0.88f)),
-            Color(0xFFEF4444).copy(alpha = (rimOpacity * 1.15f).coerceIn(0.30f, 0.84f)),
+            shiftColorHue(Color(0xFFFDE68A), cardHue).copy(alpha = (rimOpacity * 1.65f).coerceIn(0.45f, 0.96f)),
+            shiftColorHue(Color(0xFFFBBF24), cardHue).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.35f, 0.88f)),
+            shiftColorHue(Color(0xFFEF4444), cardHue).copy(alpha = (rimOpacity * 1.15f).coerceIn(0.30f, 0.84f)),
             Color.White.copy(alpha = (rimOpacity * 1.30f).coerceIn(0.36f, 0.88f)),
-            Color(0xFFFDE68A).copy(alpha = (rimOpacity * 1.65f).coerceIn(0.45f, 0.96f))
+            shiftColorHue(Color(0xFFFDE68A), cardHue).copy(alpha = (rimOpacity * 1.65f).coerceIn(0.45f, 0.96f))
         )
 
         isSaitamaComic -> listOf(
-            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f)),
+            shiftColorHue(Color(0xFFFACC15), cardHue).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f)),
             Color.White.copy(alpha = (rimOpacity * 1.45f).coerceIn(0.45f, 0.95f)),
-            Color(0xFFEF4444).copy(alpha = (rimOpacity * 1.40f).coerceIn(0.42f, 0.90f)),
-            Color(0xFFFEF08A).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.40f, 0.88f)),
-            Color(0xFFFACC15).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f))
+            shiftColorHue(Color(0xFFEF4444), cardHue).copy(alpha = (rimOpacity * 1.40f).coerceIn(0.42f, 0.90f)),
+            shiftColorHue(Color(0xFFFEF08A), cardHue).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.40f, 0.88f)),
+            shiftColorHue(Color(0xFFFACC15), cardHue).copy(alpha = (rimOpacity * 1.75f).coerceIn(0.65f, 1.0f))
         )
 
         isCrimsonLady -> listOf(
             Color.White.copy(alpha = (rimOpacity * 1.50f).coerceIn(0.38f, 0.96f)),
-            Color(0xFFF43F5E).copy(alpha = (rimOpacity * 1.35f).coerceIn(0.34f, 0.90f)),
-            Color(0xFFFCA5A5).copy(alpha = (rimOpacity * 1.10f).coerceIn(0.28f, 0.82f)),
-            Color(0xFFE11D48).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.32f, 0.88f)),
+            shiftColorHue(Color(0xFFF43F5E), cardHue).copy(alpha = (rimOpacity * 1.35f).coerceIn(0.34f, 0.90f)),
+            shiftColorHue(Color(0xFFFCA5A5), cardHue).copy(alpha = (rimOpacity * 1.10f).coerceIn(0.28f, 0.82f)),
+            shiftColorHue(Color(0xFFE11D48), cardHue).copy(alpha = (rimOpacity * 1.25f).coerceIn(0.32f, 0.88f)),
             Color.White.copy(alpha = (rimOpacity * 1.50f).coerceIn(0.38f, 0.96f))
         )
 

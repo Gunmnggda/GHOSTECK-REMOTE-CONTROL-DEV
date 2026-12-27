@@ -96,55 +96,108 @@ class AgentSecureStore(context: Context) {
         get() = prefs.getBoolean("live_control_always_allowed", false)
         set(value) = prefs.edit().putBoolean("live_control_always_allowed", value).apply()
 
+    private val themePrefs: SharedPreferences =
+        context.getSharedPreferences("nexus_agent_theme_prefs", Context.MODE_PRIVATE)
+
+    private fun normalizeAgentHue(degrees: Float): Float {
+        if (!degrees.isFinite()) return 0f
+        var h = degrees % 360f
+        if (h < 0f) h += 360f
+        return h
+    }
+
+    private fun readThemeFloat(key: String, default: Float): Float {
+        return when {
+            themePrefs.contains(key) -> themePrefs.getFloat(key, default)
+            prefs.contains(key) -> {
+                val legacy = prefs.getFloat(key, default)
+                themePrefs.edit().putFloat(key, legacy).commit()
+                legacy
+            }
+            else -> default
+        }
+    }
+
     var agentThemeStyle: String
         get() {
-            if (prefs.getInt("agent_theme_schema", 1) < 3) {
-                val existing = prefs.getString("agent_theme_style", null)
-                val migrated = when (existing?.uppercase()) {
-                    "KACA_GELAP_ANIME" -> "KACA_GELAP_ANIME"
-                    "KACA_CAIR_BENING", "AURORA_BIRU", "SIAN_ELEKTRIK" -> "KACA_CAIR_BENING"
-                    else -> "KACA_BENING"
-                }
-                prefs.edit()
-                    .putString("agent_theme_style", migrated)
-                    .putFloat("agent_glass_transparency", 0.85f)
-                    .putFloat("agent_border_opacity", 0.40f)
-                    .putInt("agent_theme_schema", 3)
-                    .apply()
-            }
-            val current = prefs.getString("agent_theme_style", "KACA_BENING") ?: "KACA_BENING"
-            return when (current.uppercase()) {
+            val raw = themePrefs.getString("agent_theme_style", null)
+                ?: prefs.getString("agent_theme_style", null)
+                ?: "KACA_BENING"
+            val normalized = when (raw.uppercase()) {
+                "AURORA_BIRU", "SIAN_ELEKTRIK" -> "KACA_CAIR_BENING"
                 "MANGA_KERTAS_KOMIK",
                 "KACA_GELAP_ANIME",
                 "KACA_BENING",
                 "KACA_CAIR_BENING",
+                "KACA_BIRU_ROBOT",
                 "DETEKTIF_CONAN_KOMIK",
                 "SAITAMA_KOMIK",
-                "PUTRI_PITA_MERAH" -> current.uppercase()
+                "PUTRI_PITA_MERAH" -> raw.uppercase()
                 else -> "KACA_BENING"
             }
+            // Non-destructive sync: preserve the user's saved theme across APK updates
+            if (!themePrefs.contains("agent_theme_style") || raw.uppercase() != normalized) {
+                themePrefs.edit()
+                    .putInt("agent_theme_schema", 4)
+                    .putString("agent_theme_style", normalized)
+                    .commit()
+            }
+            return normalized
         }
-        set(value) = prefs.edit().putInt("agent_theme_schema", 3).putString("agent_theme_style", value).apply()
+        set(value) {
+            themePrefs.edit()
+                .putInt("agent_theme_schema", 4)
+                .putString("agent_theme_style", value)
+                .commit()
+        }
+
+    var agentThemeHueShift: Float
+        get() = normalizeAgentHue(readThemeFloat("agent_theme_hue_shift", 0f))
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_theme_hue_shift", normalizeAgentHue(value))
+                .commit()
+        }
 
     var agentGlassTransparency: Float
-        get() = prefs.getFloat("agent_glass_transparency", 0.82f).coerceIn(0.15f, 0.95f)
-        set(value) = prefs.edit().putFloat("agent_glass_transparency", value.coerceIn(0.15f, 0.95f)).apply()
+        get() = readThemeFloat("agent_glass_transparency", 0.85f).coerceIn(0.15f, 0.95f)
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_glass_transparency", value.coerceIn(0.15f, 0.95f))
+                .commit()
+        }
 
     var agentGlassBlur: Float
-        get() = prefs.getFloat("agent_glass_blur", 24f).coerceIn(0f, 36f)
-        set(value) = prefs.edit().putFloat("agent_glass_blur", value.coerceIn(0f, 36f)).apply()
+        get() = readThemeFloat("agent_glass_blur", 24f).coerceIn(0f, 36f)
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_glass_blur", value.coerceIn(0f, 36f))
+                .commit()
+        }
 
     var agentBorderOpacity: Float
-        get() = prefs.getFloat("agent_border_opacity", 0.36f).coerceIn(0.08f, 0.68f)
-        set(value) = prefs.edit().putFloat("agent_border_opacity", value.coerceIn(0.08f, 0.68f)).apply()
+        get() = readThemeFloat("agent_border_opacity", 0.40f).coerceIn(0.08f, 0.68f)
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_border_opacity", value.coerceIn(0.08f, 0.68f))
+                .commit()
+        }
 
     var agentGlowIntensity: Float
-        get() = prefs.getFloat("agent_glow_intensity", 0.60f).coerceIn(0f, 1f)
-        set(value) = prefs.edit().putFloat("agent_glow_intensity", value.coerceIn(0f, 1f)).apply()
+        get() = readThemeFloat("agent_glow_intensity", 0.65f).coerceIn(0f, 1f)
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_glow_intensity", value.coerceIn(0f, 1f))
+                .commit()
+        }
 
     var agentGlassRadius: Float
-        get() = prefs.getFloat("agent_glass_radius", 24f).coerceIn(12f, 32f)
-        set(value) = prefs.edit().putFloat("agent_glass_radius", value.coerceIn(12f, 32f)).apply()
+        get() = readThemeFloat("agent_glass_radius", 24f).coerceIn(12f, 32f)
+        set(value) {
+            themePrefs.edit()
+                .putFloat("agent_glass_radius", value.coerceIn(12f, 32f))
+                .commit()
+        }
 
     fun getGeofencesJson(): String = prefs.getString("synced_geofences_json", "[]") ?: "[]"
 

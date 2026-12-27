@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -153,7 +154,7 @@ fun SettingsScreen(
                                     )
                                     .border(
                                         if (isManga) 2.dp else 1.dp,
-                                        if (isManga) Color(0xFF111111) else cfg.backgroundStyle.primaryGlow.copy(alpha = cfg.borderOpacity.coerceIn(0.18f, 0.85f)),
+                                        if (isManga) Color(0xFF111111) else shiftColorHue(cfg.backgroundStyle.primaryGlow, cfg.themeHueShift).copy(alpha = cfg.borderOpacity.coerceIn(0.18f, 0.85f)),
                                         RoundedCornerShape(if (isManga) 6.dp else cfg.glassRadius.dp)
                                     )
                                     .padding(12.dp)
@@ -173,12 +174,17 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // 1. Pilihan Tema Lengkap (7 Tema Resmi NEXUS)
+                            // 1. Pilihan Tema Lengkap (8 Tema Resmi NEXUS)
                             Text("1. Pilihan Tema Tampilan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                            val hueShiftFilter = remember(cfg.themeHueShift) {
+                                if (cfg.themeHueShift != 0f) ColorFilter.colorMatrix(hueShiftColorMatrix(cfg.themeHueShift)) else null
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 NexusBackgroundStyle.entries.forEach { style ->
                                     val selected = cfg.backgroundStyle == style
+                                    val shiftedPrimary = shiftColorHue(style.primaryGlow, cfg.themeHueShift)
                                     val thumbRes = when {
+                                        style.isRobotGlass -> R.drawable.nexus_theme_robot_avatar
                                         style.isMangaPaper -> R.drawable.nexus_theme_saitama_suit
                                         style.isAnimeDark -> R.drawable.nexus_theme_anime_bg
                                         style.isCobaltLiquid -> R.drawable.nexus_theme_liquid_blue_bg
@@ -194,10 +200,10 @@ fun SettingsScreen(
                                             .background(
                                                 when {
                                                     selected && isManga -> Color(0xFFEBE0C8)
-                                                    selected && style.isCobaltLiquid -> Color(0x381D4ED8)
-                                                    selected && style.isConanComic -> Color(0x38B45309)
-                                                    selected && style.isSaitamaComic -> Color(0x38EAB308)
-                                                    selected && style.isCrimsonLady -> Color(0x38BE123C)
+                                                    selected && style.isCobaltLiquid -> shiftedPrimary.copy(alpha = 0.24f)
+                                                    selected && style.isConanComic -> shiftedPrimary.copy(alpha = 0.22f)
+                                                    selected && style.isSaitamaComic -> shiftedPrimary.copy(alpha = 0.22f)
+                                                    selected && style.isCrimsonLady -> shiftedPrimary.copy(alpha = 0.24f)
                                                     selected -> Color.White.copy(alpha = 0.16f)
                                                     else -> NexusColors.InnerSurface
                                                 }
@@ -207,7 +213,7 @@ fun SettingsScreen(
                                                 color = when {
                                                     isManga && selected -> Color(0xFF111111)
                                                     isManga -> Color(0x66111111)
-                                                    selected -> style.primaryGlow.copy(alpha = 0.90f)
+                                                    selected -> shiftedPrimary.copy(alpha = 0.90f)
                                                     else -> Color.White.copy(alpha = 0.18f)
                                                 },
                                                 shape = RoundedCornerShape(if (isManga) 6.dp else 14.dp)
@@ -236,7 +242,7 @@ fun SettingsScreen(
                                                 )
                                                 .border(
                                                     1.1.dp,
-                                                    style.primaryGlow.copy(alpha = 0.85f),
+                                                    shiftedPrimary.copy(alpha = 0.85f),
                                                     RoundedCornerShape(10.dp)
                                                 )
                                         ) {
@@ -246,6 +252,7 @@ fun SettingsScreen(
                                                     contentDescription = style.label,
                                                     contentScale = ContentScale.Crop,
                                                     alignment = Alignment.TopCenter,
+                                                    colorFilter = if (selected) hueShiftFilter else null,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             }
@@ -267,12 +274,110 @@ fun SettingsScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.CheckCircle,
                                                 contentDescription = null,
-                                                tint = style.primaryGlow,
+                                                tint = shiftedPrimary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
                                 }
+                            }
+
+                            // 1b. Ubah Warna Tema (Gambar Tetap Sama)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(if (isManga) 6.dp else 14.dp))
+                                    .background(NexusColors.InnerSurface)
+                                    .border(
+                                        if (isManga) 1.5.dp else 1.dp,
+                                        if (isManga) Color(0xFF111111) else NexusColors.GlassBorder.copy(alpha = 0.5f),
+                                        RoundedCornerShape(if (isManga) 6.dp else 14.dp)
+                                    )
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Warna Tema (Gambar Tetap Sama)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NexusColors.TextPrimary
+                                        )
+                                        Text(
+                                            text = "Hanya warna wallpaper & aksen yang berubah. Gambar tetap sama.",
+                                            fontSize = 10.5.sp,
+                                            color = NexusColors.TextMuted
+                                        )
+                                    }
+                                    Text(
+                                        text = "${cfg.themeHueShift.toInt()}°",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.CyanAccent
+                                    )
+                                }
+                                val colorPresets = listOf(
+                                    0f to "Asli" to Color(0xFF38BDF8),
+                                    30f to "Ungu" to Color(0xFF818CF8),
+                                    85f to "Magenta" to Color(0xFFE879F9),
+                                    145f to "Mawar" to Color(0xFFFB7185),
+                                    195f to "Oranye" to Color(0xFFFB923C),
+                                    230f to "Emas" to Color(0xFFFACC15),
+                                    295f to "Zamrud" to Color(0xFF34D399),
+                                    335f to "Toska" to Color(0xFF2DD4BF)
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    colorPresets.forEach { (degAndLabel, dotColor) ->
+                                        val (deg, label) = degAndLabel
+                                        val activeHue = kotlin.math.abs(cfg.themeHueShift - deg) < 10f
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(if (isManga) 6.dp else 10.dp))
+                                                .background(if (activeHue) dotColor.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
+                                                .border(
+                                                    width = if (activeHue) 1.4.dp else 0.8.dp,
+                                                    color = if (activeHue) dotColor else Color.White.copy(alpha = 0.16f),
+                                                    shape = RoundedCornerShape(if (isManga) 6.dp else 10.dp)
+                                                )
+                                                .clickable { onUpdateGlassConfig { it.copy(themeHueShift = deg) } }
+                                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                            )
+                                            Text(
+                                                text = label,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = if (activeHue) FontWeight.Bold else FontWeight.Medium,
+                                                color = NexusColors.TextPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                                Slider(
+                                    value = cfg.themeHueShift,
+                                    onValueChange = { deg -> onUpdateGlassConfig { it.copy(themeHueShift = deg) } },
+                                    valueRange = 0f..360f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = NexusColors.CyanAccent,
+                                        activeTrackColor = NexusColors.CyanAccent,
+                                        inactiveTrackColor = if (isManga) Color(0x33111111) else Color(0x28FFFFFF)
+                                    )
+                                )
                             }
 
                             GlassSliderControl(

@@ -7,19 +7,29 @@ import conanGlassUrl from '../assets/images/nexus_theme_conan_glass.jpg';
 import crimsonLadyUrl from '../assets/images/nexus_theme_crimson_lady.jpg';
 import saitamaSuitUrl from '../assets/images/nexus_theme_saitama_suit.jpg';
 import saitamaMangaUrl from '../assets/images/nexus_theme_saitama_manga.jpg';
+import robotMascotUrl from '../assets/images/nexus_theme_robot_mascot.png';
 
 export const ThemeBackdrop: React.FC = () => {
   const { config } = useGlassTheme();
   const style = config.backgroundStyle;
   const isAnime = style === 'KACA_GELAP_ANIME';
-  const isCobalt = style === 'KACA_CAIR_BENING';
+  const isRobot = style === 'KACA_BIRU_ROBOT';
+  const isCobalt = style === 'KACA_CAIR_BENING' || isRobot;
   const isConan = style === 'DETEKTIF_CONAN_KOMIK';
   const isSaitama = style === 'SAITAMA_KOMIK';
   const isCrimson = style === 'PUTRI_PITA_MERAH';
   const isMangaPaper = style === 'MANGA_KERTAS_KOMIK';
+  const hueFilter =
+    !isMangaPaper && config.themeHueShift > 0.5 && config.themeHueShift < 359.5
+      ? `hue-rotate(${config.themeHueShift}deg)`
+      : undefined;
 
   return (
-    <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
+    <div
+      className="pointer-events-none fixed inset-0 overflow-hidden z-0"
+      style={hueFilter ? { filter: hueFilter } : undefined}
+      aria-hidden="true"
+    >
       {isMangaPaper && (
         <>
           <div
@@ -85,11 +95,18 @@ export const ThemeBackdrop: React.FC = () => {
             alt=""
             className="absolute inset-0 w-full h-full object-cover object-center opacity-95 select-none"
           />
+          {isRobot && (
+            <img
+              src={robotMascotUrl}
+              alt=""
+              className="absolute top-12 right-2 sm:right-10 w-[230px] sm:w-[320px] opacity-90 object-contain select-none drop-shadow-[0_0_32px_rgba(56,189,248,0.55)]"
+            />
+          )}
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(180deg, rgba(2,7,24,0.32) 0%, rgba(4,14,46,0.28) 45%, rgba(2,7,24,0.68) 100%)',
+                'linear-gradient(180deg, rgba(2,7,24,0.26) 0%, rgba(4,14,46,0.24) 45%, rgba(2,7,24,0.68) 100%)',
             }}
           />
           <div className="nexus-orb absolute -top-24 -left-16 w-[460px] h-[460px] rounded-full bg-blue-500/22 blur-[125px]" />

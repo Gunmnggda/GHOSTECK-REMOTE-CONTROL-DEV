@@ -135,11 +135,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -200,6 +203,45 @@ private enum class AgentNavTab(val label: String, val icon: ImageVector) {
     THEME("Tema", Icons.Rounded.Tune)
 }
 
+private fun shiftAgentColorHue(color: Color, degrees: Float): Color {
+    val norm = ((degrees % 360f) + 360f) % 360f
+    if (norm < 0.5f || norm > 359.5f || color.alpha <= 0.001f) return color
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    if (hsv[1] < 0.06f) return color
+    hsv[0] = (hsv[0] + norm) % 360f
+    return Color(android.graphics.Color.HSVToColor((color.alpha * 255f).toInt().coerceIn(0, 255), hsv))
+}
+
+private fun agentHueShiftColorMatrix(degrees: Float): ColorMatrix {
+    val rad = Math.toRadians((((degrees % 360f) + 360f) % 360f).toDouble())
+    val cosA = kotlin.math.cos(rad).toFloat()
+    val sinA = kotlin.math.sin(rad).toFloat()
+    val lumR = 0.213f
+    val lumG = 0.715f
+    val lumB = 0.072f
+    return ColorMatrix(
+        floatArrayOf(
+            lumR + cosA * (1f - lumR) + sinA * (-lumR),
+            lumG + cosA * (-lumG) + sinA * (-lumG),
+            lumB + cosA * (-lumB) + sinA * (1f - lumB),
+            0f, 0f,
+
+            lumR + cosA * (-lumR) + sinA * 0.143f,
+            lumG + cosA * (1f - lumG) + sinA * 0.140f,
+            lumB + cosA * (-lumB) + sinA * (-0.283f),
+            0f, 0f,
+
+            lumR + cosA * (-lumR) + sinA * (-(1f - lumR)),
+            lumG + cosA * (-lumG) + sinA * lumG,
+            lumB + cosA * (1f - lumB) + sinA * lumB,
+            0f, 0f,
+
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+}
+
 private enum class AgentBackgroundStyle(
     val key: String,
     val label: String,
@@ -211,6 +253,7 @@ private enum class AgentBackgroundStyle(
     val isSaitamaComic: Boolean,
     val isCrimsonLady: Boolean,
     val isMangaPaper: Boolean = false,
+    val isRobotGlass: Boolean = false,
     val centerTint: Color,
     val midBg: Color,
     val deepBg: Color,
@@ -292,6 +335,25 @@ private enum class AgentBackgroundStyle(
         primaryGlow = Color(0xFF60A5FA),
         secondaryGlow = Color(0xFF38BDF8)
     ),
+    KACA_BIRU_ROBOT(
+        key = "KACA_BIRU_ROBOT",
+        label = "Kaca Biru",
+        subtitle = "Kaca cair biru menyala & maskot robot NEXUS mengambang",
+        isPureClear = false,
+        isAnimeDark = false,
+        isCobaltLiquid = true,
+        isConanComic = false,
+        isSaitamaComic = false,
+        isCrimsonLady = false,
+        isRobotGlass = true,
+        centerTint = Color(0xFF0C368A),
+        midBg = Color(0xFF061B4D),
+        deepBg = Color(0xFF02091E),
+        topOrb = Color(0x4638BDF8),
+        bottomOrb = Color(0x3660A5FA),
+        primaryGlow = Color(0xFF38BDF8),
+        secondaryGlow = Color(0xFF60A5FA)
+    ),
     DETEKTIF_CONAN_KOMIK(
         key = "DETEKTIF_CONAN_KOMIK",
         label = "Detektif Conan Komik",
@@ -358,6 +420,7 @@ private enum class AgentBackgroundStyle(
             "MANGA_KERTAS_KOMIK" -> MANGA_KERTAS_KOMIK
             "KACA_GELAP_ANIME" -> KACA_GELAP_ANIME
             "KACA_CAIR_BENING", "AURORA_BIRU", "SIAN_ELEKTRIK" -> KACA_CAIR_BENING
+            "KACA_BIRU_ROBOT" -> KACA_BIRU_ROBOT
             "DETEKTIF_CONAN_KOMIK" -> DETEKTIF_CONAN_KOMIK
             "SAITAMA_KOMIK" -> SAITAMA_KOMIK
             "PUTRI_PITA_MERAH" -> PUTRI_PITA_MERAH
@@ -373,7 +436,8 @@ private data class AgentGlassConfig(
     val blurDp: Float = 24f,
     val borderOpacity: Float = 0.40f,
     val glowIntensity: Float = 0.65f,
-    val cornerRadius: Float = 24f
+    val cornerRadius: Float = 24f,
+    val hueShift: Float = 0f
 ) {
     val isPureClear: Boolean get() = style.isPureClear
     val isAnimeDark: Boolean get() = style.isAnimeDark
@@ -382,6 +446,7 @@ private data class AgentGlassConfig(
     val isSaitamaComic: Boolean get() = style.isSaitamaComic
     val isCrimsonLady: Boolean get() = style.isCrimsonLady
     val isMangaPaper: Boolean get() = style.isMangaPaper
+    val isRobotGlass: Boolean get() = style.isRobotGlass
     val hasComicHalftone: Boolean get() = style.hasComicHalftone
     val hasHeroShowcase: Boolean get() = style.hasHeroShowcase
 }
@@ -410,34 +475,50 @@ private object AgentPalette {
     val IsMangaPaper: Boolean
         @Composable get() = LocalAgentGlassConfig.current.isMangaPaper
 
+    val IsRobotGlass: Boolean
+        @Composable get() = LocalAgentGlassConfig.current.isRobotGlass
+
     val PrimaryAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF111111)
-            IsConanComic -> Color(0xFFFBBF24)
-            IsSaitamaComic -> Color(0xFFFACC15)
-            IsCrimsonLady -> Color(0xFFF43F5E)
-            IsCobaltLiquid -> Color(0xFF93C5FD)
-            else -> Color(0xFFFAFAFA)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF111111)
+                IsConanComic -> Color(0xFFFBBF24)
+                IsSaitamaComic -> Color(0xFFFACC15)
+                IsCrimsonLady -> Color(0xFFF43F5E)
+                IsRobotGlass -> Color(0xFF38BDF8)
+                IsCobaltLiquid -> Color(0xFF93C5FD)
+                else -> Color(0xFFFAFAFA)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val SecondaryAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF2E2720)
-            IsConanComic -> Color(0xFFFDE68A)
-            IsSaitamaComic -> Color(0xFFEF4444)
-            IsCrimsonLady -> Color(0xFFFCA5A5)
-            IsCobaltLiquid -> Color(0xFF60A5FA)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF2E2720)
+                IsConanComic -> Color(0xFFFDE68A)
+                IsSaitamaComic -> Color(0xFFEF4444)
+                IsCrimsonLady -> Color(0xFFFCA5A5)
+                IsCobaltLiquid -> Color(0xFF60A5FA)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val VioletAccent: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF544738)
-            IsConanComic -> Color(0xFFEF4444)
-            IsSaitamaComic -> Color(0xFFFDE047)
-            IsCrimsonLady -> Color(0xFFFB7185)
-            IsCobaltLiquid -> Color(0xFF38BDF8)
-            else -> Color(0xFFD4D4D8)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF544738)
+                IsConanComic -> Color(0xFFEF4444)
+                IsSaitamaComic -> Color(0xFFFDE047)
+                IsCrimsonLady -> Color(0xFFFB7185)
+                IsCobaltLiquid -> Color(0xFF38BDF8)
+                else -> Color(0xFFD4D4D8)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val VioletChipText: Color
@@ -803,7 +884,8 @@ class AgentMainActivity : ComponentActivity() {
                         blurDp = store.agentGlassBlur,
                         borderOpacity = store.agentBorderOpacity,
                         glowIntensity = store.agentGlowIntensity,
-                        cornerRadius = store.agentGlassRadius
+                        cornerRadius = store.agentGlassRadius,
+                        hueShift = store.agentThemeHueShift
                     )
                 )
             }
@@ -817,6 +899,7 @@ class AgentMainActivity : ComponentActivity() {
                 store.agentBorderOpacity = next.borderOpacity
                 store.agentGlowIntensity = next.glowIntensity
                 store.agentGlassRadius = next.cornerRadius
+                store.agentThemeHueShift = next.hueShift
             }
 
             CompositionLocalProvider(LocalAgentGlassConfig provides agentGlassConfig) {
@@ -1577,12 +1660,17 @@ class AgentMainActivity : ComponentActivity() {
                     val isSaitamaComic = glassCfg.isSaitamaComic
                     val isCrimsonLady = glassCfg.isCrimsonLady
                     val isMangaPaper = glassCfg.isMangaPaper
+                    val isRobotGlass = glassCfg.isRobotGlass
                     val hasHeroShowcase = glassCfg.hasHeroShowcase
+                    val agentHue = glassCfg.hueShift
+                    val agentHueFilter = remember(agentHue) {
+                        if (agentHue != 0f) ColorFilter.colorMatrix(agentHueShiftColorMatrix(agentHue)) else null
+                    }
 
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(glassCfg.style.deepBg)
+                            .background(shiftAgentColorHue(glassCfg.style.deepBg, agentHue))
                             .graphicsLayer {
                                 val t = mainEnterAlpha.value
                                 alpha = t
@@ -1593,9 +1681,9 @@ class AgentMainActivity : ComponentActivity() {
                             .background(
                                 Brush.radialGradient(
                                     listOf(
-                                        glassCfg.style.centerTint,
-                                        glassCfg.style.midBg,
-                                        glassCfg.style.deepBg
+                                        shiftAgentColorHue(glassCfg.style.centerTint, agentHue),
+                                        shiftAgentColorHue(glassCfg.style.midBg, agentHue),
+                                        shiftAgentColorHue(glassCfg.style.deepBg, agentHue)
                                     )
                                 )
                             )
@@ -1666,6 +1754,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.92f)
                                 )
                                 Box(
@@ -1688,6 +1777,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.Center,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.24f)
                                 )
                                 Image(
@@ -1695,6 +1785,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.84f)
                                 )
                                 Box(
@@ -1702,10 +1793,10 @@ class AgentMainActivity : ComponentActivity() {
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                0.0f to Color(0x1E0D0906),
-                                                0.26f to Color(0x3E120B07),
-                                                0.56f to Color(0xAA0C0805),
-                                                1.0f to Color(0xDC060403)
+                                                0.0f to shiftAgentColorHue(Color(0x1E0D0906), agentHue),
+                                                0.26f to shiftAgentColorHue(Color(0x3E120B07), agentHue),
+                                                0.56f to shiftAgentColorHue(Color(0xAA0C0805), agentHue),
+                                                1.0f to shiftAgentColorHue(Color(0xDC060403), agentHue)
                                             )
                                         )
                                 )
@@ -1717,6 +1808,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.Center,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.26f)
                                 )
                                 Image(
@@ -1724,6 +1816,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.82f)
                                 )
                                 Box(
@@ -1731,10 +1824,10 @@ class AgentMainActivity : ComponentActivity() {
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                0.0f to Color(0x1808080A),
-                                                0.28f to Color(0x3C0B0B0F),
-                                                0.58f to Color(0xAD070709),
-                                                1.0f to Color(0xDF040406)
+                                                0.0f to shiftAgentColorHue(Color(0x1808080A), agentHue),
+                                                0.28f to shiftAgentColorHue(Color(0x3C0B0B0F), agentHue),
+                                                0.58f to shiftAgentColorHue(Color(0xAD070709), agentHue),
+                                                1.0f to shiftAgentColorHue(Color(0xDF040406), agentHue)
                                             )
                                         )
                                 )
@@ -1746,6 +1839,7 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.TopCenter,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.92f)
                                 )
                                 Box(
@@ -1753,10 +1847,10 @@ class AgentMainActivity : ComponentActivity() {
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                0.0f to Color(0x16090104),
-                                                0.28f to Color(0x34130309),
-                                                0.58f to Color(0xA8120308),
-                                                1.0f to Color(0xDC060103)
+                                                0.0f to shiftAgentColorHue(Color(0x16090104), agentHue),
+                                                0.28f to shiftAgentColorHue(Color(0x34130309), agentHue),
+                                                0.58f to shiftAgentColorHue(Color(0xA8120308), agentHue),
+                                                1.0f to shiftAgentColorHue(Color(0xDC060103), agentHue)
                                             )
                                         )
                                 )
@@ -1768,16 +1862,34 @@ class AgentMainActivity : ComponentActivity() {
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     alignment = Alignment.Center,
+                                    colorFilter = agentHueFilter,
                                     modifier = Modifier.fillMaxSize().alpha(0.96f)
                                 )
+                                if (isRobotGlass) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 8.dp, y = 54.dp)
+                                            .size(220.dp)
+                                            .alpha(0.88f)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.nexus_theme_robot_mascot),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Fit,
+                                            colorFilter = agentHueFilter,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                0.0f to Color(0x28020A22),
-                                                0.5f to Color(0x38030C28),
-                                                1.0f to Color(0x66020616)
+                                                0.0f to shiftAgentColorHue(Color(0x22020A22), agentHue),
+                                                0.5f to shiftAgentColorHue(Color(0x34030C28), agentHue),
+                                                1.0f to shiftAgentColorHue(Color(0x66020616), agentHue)
                                             )
                                         )
                                 )
@@ -3561,10 +3673,10 @@ class AgentMainActivity : ComponentActivity() {
                                                 }
                                             }
 
-                                            // 2. Pilihan Tema Tampilan (7 Tema Resmi NEXUS)
+                                            // 2. Pilihan Tema Tampilan (8 Tema Resmi NEXUS)
                                             AgentGlassCard(cardPadding = cardPad) {
                                                 Text(
-                                                    "1. Pilihan Tema Tampilan (7 Tema Resmi)",
+                                                    "1. Pilihan Tema Tampilan (8 Tema Resmi)",
                                                     fontWeight = FontWeight.Bold,
                                                     color = AgentPalette.TextPrimary,
                                                     fontSize = 15.sp
@@ -3578,18 +3690,16 @@ class AgentMainActivity : ComponentActivity() {
                                                     AgentBackgroundStyle.entries.forEach { option ->
                                                         val selected = glassCfg.style == option
                                                         val optionRadius = if (isMangaPaper) 6.dp else if (option.isSaitamaComic) 10.dp else if (option.isConanComic) 12.dp else 16.dp
+                                                        val shiftedOptionGlow = shiftAgentColorHue(option.primaryGlow, glassCfg.hueShift)
                                                         val activeBg = when {
                                                             selected && isMangaPaper -> Color(0xFF111111)
-                                                            selected && option.isConanComic -> Color(0x36B45309)
-                                                            selected && option.isSaitamaComic -> Color(0x34CA8A04)
-                                                            selected && option.isCrimsonLady -> Color(0x36BE123C)
-                                                            selected && option.isCobaltLiquid -> Color(0x381D4ED8)
+                                                            selected && (option.isConanComic || option.isSaitamaComic || option.isCrimsonLady || option.isCobaltLiquid) -> shiftedOptionGlow.copy(alpha = 0.24f)
                                                             selected -> Color(0x28FFFFFF)
                                                             else -> AgentPalette.InnerSurface
                                                         }
                                                         val activeBorder = when {
                                                             selected && isMangaPaper -> Color(0xFF111111)
-                                                            selected -> option.primaryGlow.copy(alpha = 0.92f)
+                                                            selected -> shiftedOptionGlow.copy(alpha = 0.92f)
                                                             else -> AgentPalette.InnerBorder
                                                         }
                                                         val itemTitleColor = if (selected && isMangaPaper) Color(0xFFFCF8EF) else AgentPalette.TextPrimary
@@ -3686,10 +3796,18 @@ class AgentMainActivity : ComponentActivity() {
                                                                         alignment = Alignment.TopCenter,
                                                                         modifier = Modifier.fillMaxSize()
                                                                     )
+                                                                    option.isRobotGlass -> Image(
+                                                                        painter = painterResource(id = R.drawable.nexus_theme_robot_avatar),
+                                                                        contentDescription = null,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        colorFilter = if (selected) agentHueFilter else null,
+                                                                        modifier = Modifier.fillMaxSize()
+                                                                    )
                                                                     option.isCobaltLiquid -> Image(
                                                                         painter = painterResource(id = R.drawable.nexus_theme_liquid_blue_bg),
                                                                         contentDescription = null,
                                                                         contentScale = ContentScale.Crop,
+                                                                        colorFilter = if (selected) agentHueFilter else null,
                                                                         modifier = Modifier.fillMaxSize()
                                                                     )
                                                                 }
@@ -3711,13 +3829,105 @@ class AgentMainActivity : ComponentActivity() {
                                                                 Icon(
                                                                     Icons.Rounded.CheckCircle,
                                                                     contentDescription = "Aktif",
-                                                                    tint = if (isMangaPaper) Color(0xFFFCF8EF) else option.primaryGlow,
+                                                                    tint = if (isMangaPaper) Color(0xFFFCF8EF) else shiftedOptionGlow,
                                                                     modifier = Modifier.size(20.dp)
                                                                 )
                                                             }
                                                         }
                                                     }
                                                 }
+                                            }
+
+                                            // 2b. Warna Tema (Gambar Tetap Sama)
+                                            AgentGlassCard(cardPadding = cardPad) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            "Warna Tema (Gambar Tetap Sama)",
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = AgentPalette.TextPrimary,
+                                                            fontSize = 14.sp
+                                                        )
+                                                        Text(
+                                                            "Hanya warna wallpaper & aksen yang berubah. Gambar tetap sama.",
+                                                            fontSize = 11.sp,
+                                                            color = AgentPalette.TextMuted
+                                                        )
+                                                    }
+                                                    Text(
+                                                        "${glassCfg.hueShift.roundToInt()}°",
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = AgentPalette.PrimaryAccent
+                                                    )
+                                                }
+                                                val hueRows = listOf(
+                                                    listOf(
+                                                        Triple(0f, "Asli", Color(0xFF38BDF8)),
+                                                        Triple(30f, "Ungu", Color(0xFF818CF8)),
+                                                        Triple(85f, "Magenta", Color(0xFFE879F9)),
+                                                        Triple(145f, "Mawar", Color(0xFFFB7185))
+                                                    ),
+                                                    listOf(
+                                                        Triple(195f, "Oranye", Color(0xFFFB923C)),
+                                                        Triple(230f, "Emas", Color(0xFFFACC15)),
+                                                        Triple(295f, "Zamrud", Color(0xFF34D399)),
+                                                        Triple(335f, "Toska", Color(0xFF2DD4BF))
+                                                    )
+                                                )
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    hueRows.forEach { rowItems ->
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                        ) {
+                                                            rowItems.forEach { (deg, label, dotColor) ->
+                                                                val activeHue = kotlin.math.abs(glassCfg.hueShift - deg) < 10f
+                                                                Row(
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .clip(RoundedCornerShape(if (isMangaPaper) 6.dp else 10.dp))
+                                                                        .background(if (activeHue) dotColor.copy(alpha = 0.24f) else AgentPalette.InnerSurface)
+                                                                        .border(
+                                                                            width = if (activeHue) 1.4.dp else 0.8.dp,
+                                                                            color = if (activeHue) dotColor else AgentPalette.InnerBorder,
+                                                                            shape = RoundedCornerShape(if (isMangaPaper) 6.dp else 10.dp)
+                                                                        )
+                                                                        .clickable { updateAgentGlassConfig { it.copy(hueShift = deg) } }
+                                                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(8.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(dotColor)
+                                                                    )
+                                                                    Text(
+                                                                        text = label,
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = if (activeHue) FontWeight.Bold else FontWeight.Medium,
+                                                                        color = AgentPalette.TextPrimary,
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Slider(
+                                                    value = glassCfg.hueShift,
+                                                    onValueChange = { deg ->
+                                                        updateAgentGlassConfig { it.copy(hueShift = deg) }
+                                                    },
+                                                    valueRange = 0f..360f,
+                                                    colors = sliderColors
+                                                )
                                             }
 
                                             // 3. Pengaturan Transparansi & Optik Kaca Cair
@@ -4244,28 +4454,28 @@ private fun AgentFloatingLiquidGlassDock(
                         brush = Brush.sweepGradient(
                             when {
                                 isConanComic -> listOf(
-                                    Color(0xFFFDE68A).copy(alpha = 0.94f),
-                                    Color(0xFFFBBF24).copy(alpha = 0.84f),
-                                    Color(0xFFEF4444).copy(alpha = 0.78f),
-                                    Color(0xFFFDE68A).copy(alpha = 0.94f)
+                                    shiftAgentColorHue(Color(0xFFFDE68A), cfg.hueShift).copy(alpha = 0.94f),
+                                    shiftAgentColorHue(Color(0xFFFBBF24), cfg.hueShift).copy(alpha = 0.86f),
+                                    shiftAgentColorHue(Color(0xFFEF4444), cfg.hueShift).copy(alpha = 0.78f),
+                                    shiftAgentColorHue(Color(0xFFFDE68A), cfg.hueShift).copy(alpha = 0.94f)
                                 )
                                 isSaitamaComic -> listOf(
-                                    Color(0xFFFACC15).copy(alpha = 0.94f),
+                                    shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift).copy(alpha = 0.94f),
                                     Color.White.copy(alpha = 0.86f),
-                                    Color(0xFFEF4444).copy(alpha = 0.80f),
-                                    Color(0xFFFACC15).copy(alpha = 0.94f)
+                                    shiftAgentColorHue(Color(0xFFEF4444), cfg.hueShift).copy(alpha = 0.80f),
+                                    shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift).copy(alpha = 0.94f)
                                 )
                                 isCrimsonLady -> listOf(
-                                    Color(0xFFFDA4AF).copy(alpha = 0.94f),
-                                    Color(0xFFF43F5E).copy(alpha = 0.86f),
-                                    Color(0xFFE11D48).copy(alpha = 0.78f),
-                                    Color(0xFFFDA4AF).copy(alpha = 0.94f)
+                                    shiftAgentColorHue(Color(0xFFFDA4AF), cfg.hueShift).copy(alpha = 0.94f),
+                                    shiftAgentColorHue(Color(0xFFF43F5E), cfg.hueShift).copy(alpha = 0.86f),
+                                    shiftAgentColorHue(Color(0xFFE11D48), cfg.hueShift).copy(alpha = 0.78f),
+                                    shiftAgentColorHue(Color(0xFFFDA4AF), cfg.hueShift).copy(alpha = 0.94f)
                                 )
                                 isCobaltLiquid -> listOf(
                                     Color.White.copy(alpha = 0.94f),
-                                    Color(0xFF60A5FA).copy(alpha = 0.88f),
-                                    Color(0xFF38BDF8).copy(alpha = 0.78f),
-                                    Color(0xFF93C5FD).copy(alpha = 0.86f),
+                                    shiftAgentColorHue(Color(0xFF60A5FA), cfg.hueShift).copy(alpha = if (cfg.isRobotGlass) 0.95f else 0.88f),
+                                    shiftAgentColorHue(Color(0xFF38BDF8), cfg.hueShift).copy(alpha = if (cfg.isRobotGlass) 0.88f else 0.78f),
+                                    shiftAgentColorHue(Color(0xFF93C5FD), cfg.hueShift).copy(alpha = 0.86f),
                                     Color.White.copy(alpha = 0.94f)
                                 )
                                 else -> listOf(
@@ -4565,11 +4775,12 @@ private fun AgentGlassCard(
         }
         isCobaltLiquid -> {
             val blueAlpha = ((1f - clarity) * 0.42f + 0.22f).coerceIn(0.20f, 0.68f)
+            val tintMult = if (cfg.isRobotGlass) 0.86f else 0.72f
             Brush.linearGradient(
                 listOf(
-                    Color(0xFF1B4DB8).copy(alpha = blueAlpha * 0.72f),
-                    Color(0xFF0B2562).copy(alpha = blueAlpha * 0.64f),
-                    Color(0xFF051132).copy(alpha = blueAlpha * 0.78f)
+                    shiftAgentColorHue(Color(0xFF1B4DB8), cfg.hueShift).copy(alpha = blueAlpha * tintMult),
+                    shiftAgentColorHue(Color(0xFF0B2562), cfg.hueShift).copy(alpha = blueAlpha * 0.68f),
+                    shiftAgentColorHue(Color(0xFF051132), cfg.hueShift).copy(alpha = blueAlpha * 0.80f)
                 )
             )
         }
