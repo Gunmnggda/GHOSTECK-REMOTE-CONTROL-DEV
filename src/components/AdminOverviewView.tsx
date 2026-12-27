@@ -10,7 +10,7 @@ import {
   Smartphone,
   Users,
 } from 'lucide-react';
-import { getThemeLabel, useGlassTheme } from '../context/GlassThemeContext';
+import { getThemeLabel, shiftCssColorHue, useGlassTheme } from '../context/GlassThemeContext';
 import type { ActiveSessionInfo, AuditLogEntry, DeviceTelemetry, UserAccountInfo } from '../types/nexus';
 import saitamaChibiUrl from '../assets/images/nexus_theme_saitama_chibi.jpg';
 import saitamaSuitUrl from '../assets/images/nexus_theme_saitama_suit.jpg';
@@ -47,7 +47,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
   const isCrimson = config.backgroundStyle === 'PUTRI_PITA_MERAH';
   const isMangaPaper = config.backgroundStyle === 'MANGA_KERTAS_KOMIK';
   const hasHeroShowcase = isAnime || isConan || isSaitama || isCrimson;
-  const chartStroke = isMangaPaper
+  const rawChartStroke = isMangaPaper
     ? '#111111'
     : isCobalt
       ? '#60A5FA'
@@ -57,6 +57,18 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
           ? '#FACC15'
           : isCrimson
             ? '#F43F5E'
+            : '#FFFFFF';
+  const chartStroke = isMangaPaper ? rawChartStroke : shiftCssColorHue(rawChartStroke, config.themeHueShift);
+  const accentColor = isMangaPaper
+    ? '#111111'
+    : isCobalt
+      ? shiftCssColorHue('#60A5FA', config.themeHueShift)
+      : isConan
+        ? shiftCssColorHue('#FBBF24', config.themeHueShift)
+        : isSaitama
+          ? shiftCssColorHue('#FACC15', config.themeHueShift)
+          : isCrimson
+            ? shiftCssColorHue('#F43F5E', config.themeHueShift)
             : '#FFFFFF';
   const transparencyPct = Math.round(config.glassTransparency * 100);
 
@@ -273,20 +285,13 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               {isAnime ? (
                 <span className="font-mono font-bold tracking-widest text-white">///</span>
               ) : isSaitama ? (
-                <span className="font-mono font-bold tracking-widest text-yellow-400">///</span>
+                <span className="font-mono font-bold tracking-widest" style={{ color: accentColor }}>///</span>
               ) : isMangaPaper ? (
                 <span className="font-mono font-black tracking-widest text-[#111111]">///</span>
               ) : (
                 <span
-                  className={`w-1 h-3.5 rounded-full ${
-                    isCobalt
-                      ? 'bg-blue-400'
-                      : isConan
-                        ? 'bg-amber-400'
-                        : isCrimson
-                          ? 'bg-rose-500'
-                          : 'bg-white'
-                  }`}
+                  className="w-1 h-3.5 rounded-full"
+                  style={{ backgroundColor: accentColor }}
                 />
               )}
               <span>Pusat Backend & Analitik Pengguna</span>

@@ -522,122 +522,166 @@ private object AgentPalette {
         }
 
     val VioletChipText: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF111111)
-            IsConanComic -> Color(0xFFFEF3C7)
-            IsSaitamaComic -> Color(0xFFFEF9C3)
-            IsCrimsonLady -> Color(0xFFFFE4E6)
-            IsCobaltLiquid -> Color(0xFFDBEAFE)
-            else -> Color(0xFFF4F4F5)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF111111)
+                IsConanComic -> Color(0xFFFEF3C7)
+                IsSaitamaComic -> Color(0xFFFEF9C3)
+                IsCrimsonLady -> Color(0xFFFFE4E6)
+                IsCobaltLiquid -> Color(0xFFDBEAFE)
+                else -> Color(0xFFF4F4F5)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val VioletChipBg: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0x1A111111)
-            IsConanComic -> Color(0x36B45309)
-            IsSaitamaComic -> Color(0x36CA8A04)
-            IsCrimsonLady -> Color(0x38BE123C)
-            IsCobaltLiquid -> Color(0x361D4ED8)
-            else -> Color(0x1EFFFFFF)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0x1A111111)
+                IsConanComic -> Color(0x36B45309)
+                IsSaitamaComic -> Color(0x36CA8A04)
+                IsCrimsonLady -> Color(0x38BE123C)
+                IsCobaltLiquid -> Color(0x361D4ED8)
+                else -> Color(0x1EFFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val EmeraldOk: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF0F5132)
-            IsConanComic -> Color(0xFFFDE68A)
-            IsSaitamaComic -> Color(0xFFFACC15)
-            IsCrimsonLady -> Color(0xFFFDA4AF)
-            IsCobaltLiquid -> Color(0xFF34D399)
-            IsAnimeDark -> Color(0xFF22C55E)
-            else -> Color(0xFFFAFAFA)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF0F5132)
+                IsConanComic -> Color(0xFFFDE68A)
+                IsSaitamaComic -> Color(0xFFFACC15)
+                IsCrimsonLady -> Color(0xFFFDA4AF)
+                IsCobaltLiquid -> Color(0xFF34D399)
+                IsAnimeDark -> Color(0xFF22C55E)
+                else -> Color(0xFFFAFAFA)
+            }
+            return if (IsMangaPaper || IsCobaltLiquid || IsAnimeDark) base else shiftAgentColorHue(base, hue)
         }
 
     val EmeraldStrong: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF0F5132)
-            IsConanComic -> Color(0xFFFBBF24)
-            IsSaitamaComic -> Color(0xFFEAB308)
-            IsCrimsonLady -> Color(0xFFF43F5E)
-            IsCobaltLiquid -> Color(0xFF10B981)
-            IsAnimeDark -> Color(0xFF22C55E)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF0F5132)
+                IsConanComic -> Color(0xFFFBBF24)
+                IsSaitamaComic -> Color(0xFFEAB308)
+                IsCrimsonLady -> Color(0xFFF43F5E)
+                IsCobaltLiquid -> Color(0xFF10B981)
+                IsAnimeDark -> Color(0xFF22C55E)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper || IsCobaltLiquid || IsAnimeDark) base else shiftAgentColorHue(base, hue)
         }
 
     val EmeraldSoftText: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF0F5132)
-            IsConanComic -> Color(0xFFFEF3C7)
-            IsSaitamaComic -> Color(0xFFFEF9C3)
-            IsCrimsonLady -> Color(0xFFFFE4E6)
-            IsCobaltLiquid -> Color(0xFFA7F3D0)
-            else -> Color(0xFFF4F4F5)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF0F5132)
+                IsConanComic -> Color(0xFFFEF3C7)
+                IsSaitamaComic -> Color(0xFFFEF9C3)
+                IsCrimsonLady -> Color(0xFFFFE4E6)
+                IsCobaltLiquid -> Color(0xFFA7F3D0)
+                else -> Color(0xFFF4F4F5)
+            }
+            return if (IsMangaPaper || IsCobaltLiquid) base else shiftAgentColorHue(base, hue)
         }
 
     val EmeraldBg: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0x180F5132)
-            IsConanComic -> Color(0x28FBBF24)
-            IsSaitamaComic -> Color(0x28FACC15)
-            IsCrimsonLady -> Color(0x2AF43F5E)
-            IsCobaltLiquid -> Color(0x2810B981)
-            else -> Color(0x1EFFFFFF)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0x180F5132)
+                IsConanComic -> Color(0x28FBBF24)
+                IsSaitamaComic -> Color(0x28FACC15)
+                IsCrimsonLady -> Color(0x2AF43F5E)
+                IsCobaltLiquid -> Color(0x2810B981)
+                else -> Color(0x1EFFFFFF)
+            }
+            return if (IsMangaPaper || IsCobaltLiquid) base else shiftAgentColorHue(base, hue)
         }
 
     val EmeraldBorder: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0x660F5132)
-            IsConanComic -> Color(0x58FBBF24)
-            IsSaitamaComic -> Color(0x58FACC15)
-            IsCrimsonLady -> Color(0x58F43F5E)
-            IsCobaltLiquid -> Color(0x5534D399)
-            else -> Color(0x40FFFFFF)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0x660F5132)
+                IsConanComic -> Color(0x58FBBF24)
+                IsSaitamaComic -> Color(0x58FACC15)
+                IsCrimsonLady -> Color(0x58F43F5E)
+                IsCobaltLiquid -> Color(0x5534D399)
+                else -> Color(0x40FFFFFF)
+            }
+            return if (IsMangaPaper || IsCobaltLiquid) base else shiftAgentColorHue(base, hue)
         }
 
     val AmberWarn: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF9A3412)
-            IsConanComic -> Color(0xFFFBBF24)
-            IsSaitamaComic -> Color(0xFFFACC15)
-            IsCrimsonLady -> Color(0xFFFDA4AF)
-            IsCobaltLiquid -> Color(0xFF93C5FD)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF9A3412)
+                IsConanComic -> Color(0xFFFBBF24)
+                IsSaitamaComic -> Color(0xFFFACC15)
+                IsCrimsonLady -> Color(0xFFFDA4AF)
+                IsCobaltLiquid -> Color(0xFF93C5FD)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val AmberSoftText: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF9A3412)
-            IsConanComic -> Color(0xFFFEF3C7)
-            IsSaitamaComic -> Color(0xFFFEF08A)
-            IsCrimsonLady -> Color(0xFFFFE4E6)
-            IsCobaltLiquid -> Color(0xFFDBEAFE)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF9A3412)
+                IsConanComic -> Color(0xFFFEF3C7)
+                IsSaitamaComic -> Color(0xFFFEF08A)
+                IsCrimsonLady -> Color(0xFFFFE4E6)
+                IsCobaltLiquid -> Color(0xFFDBEAFE)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val AmberStrong: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF9A3412)
-            IsConanComic -> Color(0xFFEF4444)
-            IsSaitamaComic -> Color(0xFFF59E0B)
-            IsCrimsonLady -> Color(0xFFE11D48)
-            IsCobaltLiquid -> Color(0xFF60A5FA)
-            else -> Color(0xFFD4D4D8)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF9A3412)
+                IsConanComic -> Color(0xFFEF4444)
+                IsSaitamaComic -> Color(0xFFF59E0B)
+                IsCrimsonLady -> Color(0xFFE11D48)
+                IsCobaltLiquid -> Color(0xFF60A5FA)
+                else -> Color(0xFFD4D4D8)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val AmberBg: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0x189A3412)
-            IsConanComic -> Color(0x26EF4444)
-            IsSaitamaComic -> Color(0x26FACC15)
-            IsCrimsonLady -> Color(0x26E11D48)
-            IsCobaltLiquid -> Color(0x263B82F6)
-            else -> Color(0x18FFFFFF)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            val base = when {
+                IsMangaPaper -> Color(0x189A3412)
+                IsConanComic -> Color(0x26EF4444)
+                IsSaitamaComic -> Color(0x26FACC15)
+                IsCrimsonLady -> Color(0x26E11D48)
+                IsCobaltLiquid -> Color(0x263B82F6)
+                else -> Color(0x18FFFFFF)
+            }
+            return if (IsMangaPaper) base else shiftAgentColorHue(base, hue)
         }
 
     val RoseAlert: Color
         @Composable get() = when {
             IsMangaPaper -> Color(0xFF9F1239)
             IsConanComic || IsSaitamaComic -> Color(0xFFEF4444)
-            IsCrimsonLady -> Color(0xFFE11D48)
+            IsCrimsonLady -> shiftAgentColorHue(Color(0xFFE11D48), LocalAgentGlassConfig.current.hueShift)
             IsCobaltLiquid -> Color(0xFFFB7185)
             else -> Color(0xFFE4E4E7)
         }
@@ -646,7 +690,7 @@ private object AgentPalette {
         @Composable get() = when {
             IsMangaPaper -> Color(0xFF9F1239)
             IsConanComic || IsSaitamaComic -> Color(0xFFFCA5A5)
-            IsCrimsonLady -> Color(0xFFFDA4AF)
+            IsCrimsonLady -> shiftAgentColorHue(Color(0xFFFDA4AF), LocalAgentGlassConfig.current.hueShift)
             IsCobaltLiquid -> Color(0xFFFDA4AF)
             else -> Color(0xFFF4F4F5)
         }
@@ -655,41 +699,48 @@ private object AgentPalette {
         @Composable get() = when {
             IsMangaPaper -> Color(0x189F1239)
             IsConanComic || IsSaitamaComic -> Color(0x22EF4444)
-            IsCrimsonLady -> Color(0x24F43F5E)
+            IsCrimsonLady -> shiftAgentColorHue(Color(0x24F43F5E), LocalAgentGlassConfig.current.hueShift)
             IsCobaltLiquid -> Color(0x1EF43F5E)
             else -> Color(0x18FFFFFF)
         }
 
     val CanvasDeep: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFFFCF8EF)
-            IsCrimsonLady -> Color.White
-            IsCobaltLiquid -> Color(0xFF030A1C)
-            else -> Color(0xFF090A0D)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            return when {
+                IsMangaPaper -> Color(0xFFFCF8EF)
+                IsCrimsonLady -> Color.White
+                IsCobaltLiquid -> shiftAgentColorHue(Color(0xFF030A1C), hue)
+                else -> Color(0xFF090A0D)
+            }
         }
 
     val InnerSurface: Color
         @Composable get() {
             val cfg = LocalAgentGlassConfig.current
+            val hue = cfg.hueShift
             return when {
                 cfg.isMangaPaper -> Color(0xFFF0E3CA)
-                cfg.isConanComic -> Color(0x701B130D)
-                cfg.isSaitamaComic -> Color(0x70121216)
-                cfg.isCrimsonLady -> Color(0x6E270712)
-                cfg.isCobaltLiquid -> Color(0x36103278)
+                cfg.isConanComic -> shiftAgentColorHue(Color(0x701B130D), hue)
+                cfg.isSaitamaComic -> shiftAgentColorHue(Color(0x70121216), hue)
+                cfg.isCrimsonLady -> shiftAgentColorHue(Color(0x6E270712), hue)
+                cfg.isCobaltLiquid -> shiftAgentColorHue(Color(0x36103278), hue)
                 cfg.isAnimeDark -> Color(0x660B0C10)
                 else -> Color.White.copy(alpha = ((1f - cfg.transparency) * 0.14f + 0.045f).coerceIn(0.04f, 0.20f))
             }
         }
 
     val InnerBorder: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF111111)
-            IsConanComic -> Color(0x52FBBF24)
-            IsSaitamaComic -> Color(0x4CFACC15)
-            IsCrimsonLady -> Color(0x55F43F5E)
-            IsCobaltLiquid -> Color(0x5893C5FD)
-            else -> Color(0x38FFFFFF)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            return when {
+                IsMangaPaper -> Color(0xFF111111)
+                IsConanComic -> shiftAgentColorHue(Color(0x52FBBF24), hue)
+                IsSaitamaComic -> shiftAgentColorHue(Color(0x4CFACC15), hue)
+                IsCrimsonLady -> shiftAgentColorHue(Color(0x55F43F5E), hue)
+                IsCobaltLiquid -> shiftAgentColorHue(Color(0x5893C5FD), hue)
+                else -> Color(0x38FFFFFF)
+            }
         }
 
     val TextPrimary: Color
@@ -700,7 +751,7 @@ private object AgentPalette {
             IsMangaPaper -> Color(0xFF2E2720)
             IsConanComic -> Color(0xFFF5EBDC)
             IsSaitamaComic -> Color(0xFFF4F4F5)
-            IsCrimsonLady -> Color(0xFFFFEBF0)
+            IsCrimsonLady -> shiftAgentColorHue(Color(0xFFFFEBF0), LocalAgentGlassConfig.current.hueShift)
             IsCobaltLiquid -> Color(0xFFE2E8F0)
             else -> Color(0xFFE4E4E7)
         }
@@ -710,19 +761,22 @@ private object AgentPalette {
             IsMangaPaper -> Color(0xFF544738)
             IsConanComic -> Color(0xFFD6BFA2)
             IsSaitamaComic -> Color(0xFFA1A1AA)
-            IsCrimsonLady -> Color(0xFFFDA4AF)
+            IsCrimsonLady -> shiftAgentColorHue(Color(0xFFFDA4AF), LocalAgentGlassConfig.current.hueShift)
             IsCobaltLiquid -> Color(0xFFCBD5E1)
             else -> Color(0xFFA1A1AA)
         }
 
     val HintText: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF2E2720)
-            IsConanComic -> Color(0xFFFDE68A)
-            IsSaitamaComic -> Color(0xFFFEF08A)
-            IsCrimsonLady -> Color(0xFFFCA5A5)
-            IsCobaltLiquid -> Color(0xFF93C5FD)
-            else -> Color(0xFFD4D4D8)
+        @Composable get() {
+            val hue = LocalAgentGlassConfig.current.hueShift
+            return when {
+                IsMangaPaper -> Color(0xFF2E2720)
+                IsConanComic -> shiftAgentColorHue(Color(0xFFFDE68A), hue)
+                IsSaitamaComic -> shiftAgentColorHue(Color(0xFFFEF08A), hue)
+                IsCrimsonLady -> shiftAgentColorHue(Color(0xFFFCA5A5), hue)
+                IsCobaltLiquid -> shiftAgentColorHue(Color(0xFF93C5FD), hue)
+                else -> Color(0xFFD4D4D8)
+            }
         }
 }
 
@@ -903,15 +957,30 @@ class AgentMainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalAgentGlassConfig provides agentGlassConfig) {
+                val baseAgentScheme = when {
+                    agentGlassConfig.isMangaPaper -> AgentMangaPaperColorScheme
+                    agentGlassConfig.isConanComic -> AgentConanColorScheme
+                    agentGlassConfig.isSaitamaComic -> AgentSaitamaColorScheme
+                    agentGlassConfig.isCrimsonLady -> AgentCrimsonColorScheme
+                    agentGlassConfig.isCobaltLiquid -> AgentCobaltColorScheme
+                    else -> AgentPureClearColorScheme
+                }
+                val shiftedAgentScheme = if (!agentGlassConfig.isMangaPaper && agentGlassConfig.hueShift != 0f) {
+                    val h = agentGlassConfig.hueShift
+                    baseAgentScheme.copy(
+                        primary = shiftAgentColorHue(baseAgentScheme.primary, h),
+                        secondary = shiftAgentColorHue(baseAgentScheme.secondary, h),
+                        tertiary = shiftAgentColorHue(baseAgentScheme.tertiary, h),
+                        background = shiftAgentColorHue(baseAgentScheme.background, h),
+                        surface = shiftAgentColorHue(baseAgentScheme.surface, h),
+                        outline = shiftAgentColorHue(baseAgentScheme.outline, h),
+                        outlineVariant = shiftAgentColorHue(baseAgentScheme.outlineVariant, h)
+                    )
+                } else {
+                    baseAgentScheme
+                }
                 MaterialTheme(
-                    colorScheme = when {
-                        agentGlassConfig.isMangaPaper -> AgentMangaPaperColorScheme
-                        agentGlassConfig.isConanComic -> AgentConanColorScheme
-                        agentGlassConfig.isSaitamaComic -> AgentSaitamaColorScheme
-                        agentGlassConfig.isCrimsonLady -> AgentCrimsonColorScheme
-                        agentGlassConfig.isCobaltLiquid -> AgentCobaltColorScheme
-                        else -> AgentPureClearColorScheme
-                    }
+                    colorScheme = shiftedAgentScheme
                 ) {
                     var showSplash by remember { mutableStateOf(true) }
                     val mainEnterAlpha = remember { Animatable(0f) }
@@ -1983,19 +2052,39 @@ class AgentMainActivity : ComponentActivity() {
                                     }
                                     isConanComic -> {
                                         val ba = ((1f - headerClarity) * 0.34f + 0.44f).coerceIn(0.38f, 0.82f)
-                                        Brush.linearGradient(listOf(Color(0xFF231A13).copy(alpha = ba), Color(0xFF0C0805).copy(alpha = ba)))
+                                        Brush.linearGradient(
+                                            listOf(
+                                                shiftAgentColorHue(Color(0xFF231A13), glassCfg.hueShift).copy(alpha = ba),
+                                                shiftAgentColorHue(Color(0xFF0C0805), glassCfg.hueShift).copy(alpha = ba)
+                                            )
+                                        )
                                     }
                                     isSaitamaComic -> {
                                         val ba = ((1f - headerClarity) * 0.34f + 0.44f).coerceIn(0.38f, 0.82f)
-                                        Brush.linearGradient(listOf(Color(0xFF1C1C22).copy(alpha = ba), Color(0xFF070709).copy(alpha = ba)))
+                                        Brush.linearGradient(
+                                            listOf(
+                                                shiftAgentColorHue(Color(0xFF1C1C22), glassCfg.hueShift).copy(alpha = ba),
+                                                shiftAgentColorHue(Color(0xFF070709), glassCfg.hueShift).copy(alpha = ba)
+                                            )
+                                        )
                                     }
                                     isCrimsonLady -> {
                                         val ba = ((1f - headerClarity) * 0.34f + 0.42f).coerceIn(0.36f, 0.80f)
-                                        Brush.linearGradient(listOf(Color(0xFF340A18).copy(alpha = ba), Color(0xFF0E0206).copy(alpha = ba)))
+                                        Brush.linearGradient(
+                                            listOf(
+                                                shiftAgentColorHue(Color(0xFF340A18), glassCfg.hueShift).copy(alpha = ba),
+                                                shiftAgentColorHue(Color(0xFF0E0206), glassCfg.hueShift).copy(alpha = ba)
+                                            )
+                                        )
                                     }
                                     isCobaltLiquid -> {
                                         val ba = ((1f - headerClarity) * 0.42f + 0.24f).coerceIn(0.22f, 0.68f)
-                                        Brush.linearGradient(listOf(Color(0xFF1B4DB8).copy(alpha = ba * 0.72f), Color(0xFF061436).copy(alpha = ba * 0.80f)))
+                                        Brush.linearGradient(
+                                            listOf(
+                                                shiftAgentColorHue(Color(0xFF1B4DB8), glassCfg.hueShift).copy(alpha = ba * 0.72f),
+                                                shiftAgentColorHue(Color(0xFF061436), glassCfg.hueShift).copy(alpha = ba * 0.80f)
+                                            )
+                                        )
                                     }
                                     else -> {
                                         Brush.linearGradient(
@@ -2066,28 +2155,28 @@ class AgentMainActivity : ComponentActivity() {
                                                     brush = Brush.sweepGradient(
                                                         when {
                                                             isConanComic -> listOf(
-                                                                Color(0xFFFDE68A).copy(alpha = 0.92f),
-                                                                Color(0xFFFBBF24).copy(alpha = 0.82f),
-                                                                Color(0xFFEF4444).copy(alpha = 0.78f),
-                                                                Color(0xFFFDE68A).copy(alpha = 0.92f)
+                                                                shiftAgentColorHue(Color(0xFFFDE68A), glassCfg.hueShift).copy(alpha = 0.92f),
+                                                                shiftAgentColorHue(Color(0xFFFBBF24), glassCfg.hueShift).copy(alpha = 0.82f),
+                                                                shiftAgentColorHue(Color(0xFFEF4444), glassCfg.hueShift).copy(alpha = 0.78f),
+                                                                shiftAgentColorHue(Color(0xFFFDE68A), glassCfg.hueShift).copy(alpha = 0.92f)
                                                             )
                                                             isSaitamaComic -> listOf(
-                                                                Color(0xFFFACC15).copy(alpha = 0.92f),
+                                                                shiftAgentColorHue(Color(0xFFFACC15), glassCfg.hueShift).copy(alpha = 0.92f),
                                                                 Color.White.copy(alpha = 0.82f),
-                                                                Color(0xFFEF4444).copy(alpha = 0.80f),
-                                                                Color(0xFFFACC15).copy(alpha = 0.92f)
+                                                                shiftAgentColorHue(Color(0xFFEF4444), glassCfg.hueShift).copy(alpha = 0.80f),
+                                                                shiftAgentColorHue(Color(0xFFFACC15), glassCfg.hueShift).copy(alpha = 0.92f)
                                                             )
                                                             isCrimsonLady -> listOf(
-                                                                Color(0xFFFDA4AF).copy(alpha = 0.92f),
-                                                                Color(0xFFF43F5E).copy(alpha = 0.86f),
-                                                                Color(0xFFE11D48).copy(alpha = 0.76f),
-                                                                Color(0xFFFDA4AF).copy(alpha = 0.92f)
+                                                                shiftAgentColorHue(Color(0xFFFDA4AF), glassCfg.hueShift).copy(alpha = 0.92f),
+                                                                shiftAgentColorHue(Color(0xFFF43F5E), glassCfg.hueShift).copy(alpha = 0.86f),
+                                                                shiftAgentColorHue(Color(0xFFE11D48), glassCfg.hueShift).copy(alpha = 0.76f),
+                                                                shiftAgentColorHue(Color(0xFFFDA4AF), glassCfg.hueShift).copy(alpha = 0.92f)
                                                             )
                                                             isCobaltLiquid -> listOf(
                                                                 Color.White.copy(alpha = 0.94f),
-                                                                Color(0xFF60A5FA).copy(alpha = 0.88f),
-                                                                Color(0xFF38BDF8).copy(alpha = 0.76f),
-                                                                Color(0xFF93C5FD).copy(alpha = 0.84f),
+                                                                shiftAgentColorHue(Color(0xFF60A5FA), glassCfg.hueShift).copy(alpha = 0.88f),
+                                                                shiftAgentColorHue(Color(0xFF38BDF8), glassCfg.hueShift).copy(alpha = 0.76f),
+                                                                shiftAgentColorHue(Color(0xFF93C5FD), glassCfg.hueShift).copy(alpha = 0.84f),
                                                                 Color.White.copy(alpha = 0.94f)
                                                             )
                                                             else -> listOf(
@@ -2397,8 +2486,8 @@ class AgentMainActivity : ComponentActivity() {
                                                             ) {
                                                                 Box(
                                                                     modifier = Modifier
-                                                                        .background(Color(0xD91A1109), RoundedCornerShape(10.dp))
-                                                                        .border(1.2.dp, Color(0xFFFBBF24), RoundedCornerShape(10.dp))
+                                                                        .background(shiftAgentColorHue(Color(0xD91A1109), glassCfg.hueShift), RoundedCornerShape(10.dp))
+                                                                        .border(1.2.dp, shiftAgentColorHue(Color(0xFFFBBF24), glassCfg.hueShift), RoundedCornerShape(10.dp))
                                                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                                                 ) {
                                                                     Text(
@@ -2406,7 +2495,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                         fontSize = 10.5.sp,
                                                                         fontWeight = FontWeight.ExtraBold,
                                                                         letterSpacing = 0.7.sp,
-                                                                        color = Color(0xFFFDE68A)
+                                                                        color = shiftAgentColorHue(Color(0xFFFDE68A), glassCfg.hueShift)
                                                                     )
                                                                 }
                                                                 Spacer(Modifier.height(3.dp))
@@ -2414,7 +2503,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     text = "TRUTH PREVAILS",
                                                                     fontSize = 9.5.sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    color = Color(0xFFEF4444)
+                                                                    color = shiftAgentColorHue(Color(0xFFEF4444), glassCfg.hueShift)
                                                                 )
                                                             }
                                                         }
@@ -2429,7 +2518,7 @@ class AgentMainActivity : ComponentActivity() {
                                                             ) {
                                                                 Box(
                                                                     modifier = Modifier
-                                                                        .background(Color(0xFFFACC15), RoundedCornerShape(10.dp))
+                                                                        .background(shiftAgentColorHue(Color(0xFFFACC15), glassCfg.hueShift), RoundedCornerShape(10.dp))
                                                                         .border(1.5.dp, Color(0xFF09090B), RoundedCornerShape(10.dp))
                                                                         .padding(horizontal = 9.dp, vertical = 4.dp)
                                                                 ) {
@@ -2449,7 +2538,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     modifier = Modifier
                                                                         .size(54.dp)
                                                                         .clip(CircleShape)
-                                                                        .border(2.dp, Color(0xFFFACC15), CircleShape)
+                                                                        .border(2.dp, shiftAgentColorHue(Color(0xFFFACC15), glassCfg.hueShift), CircleShape)
                                                                 )
                                                             }
                                                         }
@@ -2459,8 +2548,8 @@ class AgentMainActivity : ComponentActivity() {
                                                                 modifier = Modifier
                                                                     .align(Alignment.BottomEnd)
                                                                     .padding(end = 4.dp, bottom = 4.dp)
-                                                                    .background(Color(0xCC240610), RoundedCornerShape(10.dp))
-                                                                    .border(1.dp, Color(0x99F43F5E), RoundedCornerShape(10.dp))
+                                                                    .background(shiftAgentColorHue(Color(0xCC240610), glassCfg.hueShift), RoundedCornerShape(10.dp))
+                                                                    .border(1.dp, shiftAgentColorHue(Color(0x99F43F5E), glassCfg.hueShift), RoundedCornerShape(10.dp))
                                                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                                                             ) {
                                                                 Text(
@@ -2468,7 +2557,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     fontSize = 10.sp,
                                                                     fontWeight = FontWeight.Bold,
                                                                     letterSpacing = 0.6.sp,
-                                                                    color = Color(0xFFFDA4AF)
+                                                                    color = shiftAgentColorHue(Color(0xFFFDA4AF), glassCfg.hueShift)
                                                                 )
                                                             }
                                                         }
@@ -2691,12 +2780,30 @@ class AgentMainActivity : ComponentActivity() {
                                                             .background(
                                                                 Brush.horizontalGradient(
                                                                     when {
-                                                                        isConanComic -> listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFEF4444))
-                                                                        isSaitamaComic -> listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEF4444))
-                                                                        isCrimsonLady -> listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFE11D48))
+                                                                        isConanComic -> listOf(
+                                                                            shiftAgentColorHue(Color(0xFFFDE68A), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFFBBF24), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFEF4444), glassCfg.hueShift)
+                                                                        )
+                                                                        isSaitamaComic -> listOf(
+                                                                            shiftAgentColorHue(Color(0xFFFEF08A), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFFACC15), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFEF4444), glassCfg.hueShift)
+                                                                        )
+                                                                        isCrimsonLady -> listOf(
+                                                                            shiftAgentColorHue(Color(0xFFFDA4AF), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFF43F5E), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFFE11D48), glassCfg.hueShift)
+                                                                        )
                                                                         isPureClear -> listOf(Color(0xFFFFFFFF), Color(0xFFD4D4D8))
-                                                                        fullyOptimized -> listOf(Color(0xFF22D3EE), Color(0xFF10B981))
-                                                                        else -> listOf(Color(0xFFF59E0B), Color(0xFF38BDF8))
+                                                                        fullyOptimized -> listOf(
+                                                                            shiftAgentColorHue(Color(0xFF22D3EE), glassCfg.hueShift),
+                                                                            Color(0xFF10B981)
+                                                                        )
+                                                                        else -> listOf(
+                                                                            shiftAgentColorHue(Color(0xFFF59E0B), glassCfg.hueShift),
+                                                                            shiftAgentColorHue(Color(0xFF38BDF8), glassCfg.hueShift)
+                                                                        )
                                                                     }
                                                                 )
                                                             )
@@ -3737,7 +3844,11 @@ class AgentMainActivity : ComponentActivity() {
                                                                                 listOf(Color(0xFFFCF8EF), Color(0xFFEADAB9))
                                                                             )
                                                                             option.isCobaltLiquid -> Brush.linearGradient(
-                                                                                listOf(Color(0xFF60A5FA), Color(0xFF1D4ED8), Color(0xFF040D26))
+                                                                                listOf(
+                                                                                    shiftAgentColorHue(Color(0xFF60A5FA), glassCfg.hueShift),
+                                                                                    shiftAgentColorHue(Color(0xFF1D4ED8), glassCfg.hueShift),
+                                                                                    shiftAgentColorHue(Color(0xFF040D26), glassCfg.hueShift)
+                                                                                )
                                                                             )
                                                                             else -> Brush.linearGradient(
                                                                                 listOf(Color.White.copy(alpha = 0.36f), Color(0xFF0A0B0E))
@@ -4380,19 +4491,39 @@ private fun AgentFloatingLiquidGlassDock(
         }
         isConanComic -> {
             val ba = ((1f - clarity) * 0.36f + 0.46f).coerceIn(0.38f, 0.82f)
-            Brush.linearGradient(listOf(Color(0xFF231A13).copy(alpha = ba), Color(0xFF0C0805).copy(alpha = ba)))
+            Brush.linearGradient(
+                listOf(
+                    shiftAgentColorHue(Color(0xFF231A13), cfg.hueShift).copy(alpha = ba),
+                    shiftAgentColorHue(Color(0xFF0C0805), cfg.hueShift).copy(alpha = ba)
+                )
+            )
         }
         isSaitamaComic -> {
             val ba = ((1f - clarity) * 0.36f + 0.46f).coerceIn(0.38f, 0.82f)
-            Brush.linearGradient(listOf(Color(0xFF1C1C22).copy(alpha = ba), Color(0xFF070709).copy(alpha = ba)))
+            Brush.linearGradient(
+                listOf(
+                    shiftAgentColorHue(Color(0xFF1C1C22), cfg.hueShift).copy(alpha = ba),
+                    shiftAgentColorHue(Color(0xFF070709), cfg.hueShift).copy(alpha = ba)
+                )
+            )
         }
         isCrimsonLady -> {
             val ba = ((1f - clarity) * 0.38f + 0.42f).coerceIn(0.34f, 0.80f)
-            Brush.linearGradient(listOf(Color(0xFF340A18).copy(alpha = ba), Color(0xFF0E0206).copy(alpha = ba)))
+            Brush.linearGradient(
+                listOf(
+                    shiftAgentColorHue(Color(0xFF340A18), cfg.hueShift).copy(alpha = ba),
+                    shiftAgentColorHue(Color(0xFF0E0206), cfg.hueShift).copy(alpha = ba)
+                )
+            )
         }
         isCobaltLiquid -> {
             val ba = ((1f - clarity) * 0.42f + 0.24f).coerceIn(0.22f, 0.70f)
-            Brush.linearGradient(listOf(Color(0xFF1B4DB8).copy(alpha = ba * 0.74f), Color(0xFF051132).copy(alpha = ba * 0.84f)))
+            Brush.linearGradient(
+                listOf(
+                    shiftAgentColorHue(Color(0xFF1B4DB8), cfg.hueShift).copy(alpha = ba * 0.74f),
+                    shiftAgentColorHue(Color(0xFF051132), cfg.hueShift).copy(alpha = ba * 0.84f)
+                )
+            )
         }
         else -> {
             Brush.linearGradient(
@@ -4747,9 +4878,9 @@ private fun AgentGlassCard(
             val baseAlpha = ((1f - clarity) * 0.36f + 0.44f).coerceIn(0.38f, 0.84f)
             Brush.linearGradient(
                 listOf(
-                    Color(0xFF231A13).copy(alpha = baseAlpha),
-                    Color(0xFF140E09).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.90f)),
-                    Color(0xFF0A0705).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
+                    shiftAgentColorHue(Color(0xFF231A13), cfg.hueShift).copy(alpha = baseAlpha),
+                    shiftAgentColorHue(Color(0xFF140E09), cfg.hueShift).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.90f)),
+                    shiftAgentColorHue(Color(0xFF0A0705), cfg.hueShift).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
                 )
             )
         }
@@ -4757,9 +4888,9 @@ private fun AgentGlassCard(
             val baseAlpha = ((1f - clarity) * 0.36f + 0.44f).coerceIn(0.38f, 0.84f)
             Brush.linearGradient(
                 listOf(
-                    Color(0xFF1C1C22).copy(alpha = baseAlpha),
-                    Color(0xFF0F0F13).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.90f)),
-                    Color(0xFF070709).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
+                    shiftAgentColorHue(Color(0xFF1C1C22), cfg.hueShift).copy(alpha = baseAlpha),
+                    shiftAgentColorHue(Color(0xFF0F0F13), cfg.hueShift).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.90f)),
+                    shiftAgentColorHue(Color(0xFF070709), cfg.hueShift).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
                 )
             )
         }
@@ -4767,9 +4898,9 @@ private fun AgentGlassCard(
             val baseAlpha = ((1f - clarity) * 0.38f + 0.40f).coerceIn(0.34f, 0.82f)
             Brush.linearGradient(
                 listOf(
-                    Color(0xFF380917).copy(alpha = baseAlpha),
-                    Color(0xFF1D040C).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.88f)),
-                    Color(0xFF0B0205).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
+                    shiftAgentColorHue(Color(0xFF380917), cfg.hueShift).copy(alpha = baseAlpha),
+                    shiftAgentColorHue(Color(0xFF1D040C), cfg.hueShift).copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.88f)),
+                    shiftAgentColorHue(Color(0xFF0B0205), cfg.hueShift).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.92f))
                 )
             )
         }
@@ -4881,8 +5012,8 @@ private fun AgentGlassCard(
                 if (hasComicHalftone && size.height >= 42.dp.toPx() && size.width >= 100.dp.toPx()) {
                     val dotColor = when {
                         isMangaPaper -> Color(0xFF111111)
-                        isConanComic -> Color(0xFFFBBF24)
-                        else -> Color(0xFFFACC15)
+                        isConanComic -> shiftAgentColorHue(Color(0xFFFBBF24), cfg.hueShift)
+                        else -> shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift)
                     }
                     val dotStep = 6.dp.toPx()
                     val dotOriginX = size.width - 28.dp.toPx()
@@ -4907,7 +5038,7 @@ private fun AgentGlassCard(
                     val slashTopY = size.height - 18.dp.toPx()
                     val step = 8.dp.toPx()
                     val tilt = 9.dp.toPx()
-                    val slashTint = if (isSaitamaComic) Color(0xFFFACC15).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.24f)
+                    val slashTint = if (isSaitamaComic) shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift).copy(alpha = 0.28f) else Color.White.copy(alpha = 0.24f)
                     for (idx in 0..2) {
                         val sx = slashBaseX + idx * step
                         val p = Path().apply {
@@ -4933,10 +5064,10 @@ private fun AgentGlassCard(
                     drawRoundRect(
                         brush = Brush.sweepGradient(
                             colors = listOf(
-                                Color(0xFFFDE68A).copy(alpha = 0.94f),
-                                Color(0xFFFBBF24).copy(alpha = 0.84f),
-                                Color(0xFFEF4444).copy(alpha = 0.78f),
-                                Color(0xFFFDE68A).copy(alpha = 0.94f)
+                                shiftAgentColorHue(Color(0xFFFDE68A), cfg.hueShift).copy(alpha = 0.94f),
+                                shiftAgentColorHue(Color(0xFFFBBF24), cfg.hueShift).copy(alpha = 0.84f),
+                                shiftAgentColorHue(Color(0xFFEF4444), cfg.hueShift).copy(alpha = 0.78f),
+                                shiftAgentColorHue(Color(0xFFFDE68A), cfg.hueShift).copy(alpha = 0.94f)
                             ),
                             center = Offset(size.width * 0.5f, size.height * 0.5f)
                         ),
@@ -4948,7 +5079,7 @@ private fun AgentGlassCard(
                     if (size.width > 40.dp.toPx() && size.height > 40.dp.toPx()) {
                         val inset = 4.dp.toPx()
                         drawRoundRect(
-                            color = Color(0x44EF4444),
+                            color = shiftAgentColorHue(Color(0x44EF4444), cfg.hueShift),
                             topLeft = Offset(inset, inset),
                             size = Size((size.width - inset * 2).coerceAtLeast(1f), (size.height - inset * 2).coerceAtLeast(1f)),
                             cornerRadius = CornerRadius((cr - inset).coerceAtLeast(2f), (cr - inset).coerceAtLeast(2f)),
@@ -4960,22 +5091,22 @@ private fun AgentGlassCard(
                         brush = Brush.sweepGradient(
                             colors = when {
                                 isSaitamaComic -> listOf(
-                                    Color(0xFFFACC15).copy(alpha = 0.96f),
+                                    shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift).copy(alpha = 0.96f),
                                     Color.White.copy(alpha = 0.86f),
-                                    Color(0xFFEF4444).copy(alpha = 0.82f),
-                                    Color(0xFFFACC15).copy(alpha = 0.96f)
+                                    shiftAgentColorHue(Color(0xFFEF4444), cfg.hueShift).copy(alpha = 0.82f),
+                                    shiftAgentColorHue(Color(0xFFFACC15), cfg.hueShift).copy(alpha = 0.96f)
                                 )
                                 isCrimsonLady -> listOf(
-                                    Color(0xFFFDA4AF).copy(alpha = 0.94f),
-                                    Color(0xFFF43F5E).copy(alpha = 0.88f),
-                                    Color(0xFFE11D48).copy(alpha = 0.76f),
-                                    Color(0xFFFDA4AF).copy(alpha = 0.94f)
+                                    shiftAgentColorHue(Color(0xFFFDA4AF), cfg.hueShift).copy(alpha = 0.94f),
+                                    shiftAgentColorHue(Color(0xFFF43F5E), cfg.hueShift).copy(alpha = 0.88f),
+                                    shiftAgentColorHue(Color(0xFFE11D48), cfg.hueShift).copy(alpha = 0.76f),
+                                    shiftAgentColorHue(Color(0xFFFDA4AF), cfg.hueShift).copy(alpha = 0.94f)
                                 )
                                 isCobaltLiquid -> listOf(
                                     Color.White.copy(alpha = 0.94f),
-                                    Color(0xFF60A5FA).copy(alpha = 0.88f),
-                                    Color(0xFF38BDF8).copy(alpha = 0.74f),
-                                    Color(0xFF93C5FD).copy(alpha = 0.84f),
+                                    shiftAgentColorHue(Color(0xFF60A5FA), cfg.hueShift).copy(alpha = 0.88f),
+                                    shiftAgentColorHue(Color(0xFF38BDF8), cfg.hueShift).copy(alpha = 0.74f),
+                                    shiftAgentColorHue(Color(0xFF93C5FD), cfg.hueShift).copy(alpha = 0.84f),
                                     Color.White.copy(alpha = 0.94f)
                                 )
                                 else -> listOf(
@@ -4999,10 +5130,10 @@ private fun AgentGlassCard(
                 width = if (isMangaPaper) 0.dp else 0.6.dp,
                 color = when {
                     isMangaPaper -> Color.Transparent
-                    isConanComic -> Color(0x66FBBF24)
-                    isSaitamaComic -> Color(0x66FACC15)
-                    isCrimsonLady -> Color(0x66F43F5E)
-                    isCobaltLiquid -> Color(0x6693C5FD)
+                    isConanComic -> shiftAgentColorHue(Color(0x66FBBF24), cfg.hueShift)
+                    isSaitamaComic -> shiftAgentColorHue(Color(0x66FACC15), cfg.hueShift)
+                    isCrimsonLady -> shiftAgentColorHue(Color(0x66F43F5E), cfg.hueShift)
+                    isCobaltLiquid -> shiftAgentColorHue(Color(0x6693C5FD), cfg.hueShift)
                     else -> Color.White.copy(alpha = (cfg.borderOpacity * 0.68f).coerceIn(0.12f, 0.48f))
                 },
                 shape = shape

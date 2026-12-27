@@ -250,13 +250,17 @@ object NexusColors {
         }
 
     val AmberWarn: Color
-        @Composable get() = when {
-            IsMangaPaper -> Color(0xFF9A3412)
-            IsCobaltLiquid -> Color(0xFF93C5FD)
-            IsConanComic -> Color(0xFFF59E0B)
-            IsSaitamaComic -> Color(0xFFFACC15)
-            IsCrimsonLady -> Color(0xFFFDA4AF)
-            else -> Color(0xFFE4E4E7)
+        @Composable get() {
+            val hue = LocalGlassConfig.current.themeHueShift
+            val base = when {
+                IsMangaPaper -> Color(0xFF9A3412)
+                IsCobaltLiquid -> Color(0xFF93C5FD)
+                IsConanComic -> Color(0xFFF59E0B)
+                IsSaitamaComic -> Color(0xFFFACC15)
+                IsCrimsonLady -> Color(0xFFFDA4AF)
+                else -> Color(0xFFE4E4E7)
+            }
+            return if (IsMangaPaper) base else shiftColorHue(base, hue)
         }
 
     val RoseAlert: Color
@@ -393,13 +397,29 @@ fun NexusGlassTheme(
     content: @Composable () -> Unit
 ) {
     val style = glassConfig.backgroundStyle
-    val palette = when {
+    val hue = glassConfig.themeHueShift
+    val basePalette = when {
         style.isMangaPaper -> MangaPaperColorScheme
         style.isCobaltLiquid -> CobaltLiquidPalette
         style.isConanComic -> ConanComicPalette
         style.isSaitamaComic -> SaitamaComicPalette
         style.isCrimsonLady -> CrimsonLadyPalette
         else -> PureClearGlassPalette
+    }
+    val palette = if (style.isMangaPaper || hue < 0.5f || hue > 359.5f) {
+        basePalette
+    } else {
+        basePalette.copy(
+            primary = shiftColorHue(basePalette.primary, hue),
+            primaryContainer = shiftColorHue(basePalette.primaryContainer, hue),
+            secondary = shiftColorHue(basePalette.secondary, hue),
+            secondaryContainer = shiftColorHue(basePalette.secondaryContainer, hue),
+            tertiary = shiftColorHue(basePalette.tertiary, hue),
+            background = shiftColorHue(basePalette.background, hue),
+            surface = shiftColorHue(basePalette.surface, hue),
+            surfaceVariant = shiftColorHue(basePalette.surfaceVariant, hue),
+            outline = shiftColorHue(basePalette.outline, hue)
+        )
     }
     CompositionLocalProvider(LocalGlassConfig provides glassConfig) {
         MaterialTheme(

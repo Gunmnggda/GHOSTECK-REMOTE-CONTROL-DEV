@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.nexusremote.controller.BuildConfig
 import com.nexusremote.controller.ui.theme.LocalGlassConfig
+import com.nexusremote.controller.ui.theme.shiftColorHue
 import com.nexusremote.controller.ui.viewmodel.ControllerUpdateUiState
 
 private fun buildChamferCardPath(w: Float, h: Float, c: Float): Path {
@@ -134,6 +135,8 @@ fun NexusUpdateOverlayDialog(
 
     val cfg = LocalGlassConfig.current
     val style = cfg.backgroundStyle
+    val hue = cfg.themeHueShift
+    fun hc(c: Color): Color = if (style.isMangaPaper) c else shiftColorHue(c, hue)
     val isPureClear = style.isPureClear
     val isConan = style.isConanComic
     val isSaitama = style.isSaitamaComic
@@ -145,30 +148,30 @@ fun NexusUpdateOverlayDialog(
 
     val dimScrimColor = when {
         isManga -> Color(0x992C2318)
-        isConan -> Color(0xC60D0906)
-        isSaitama -> Color(0xC608080B)
-        isCrimson -> Color(0xC60F0308)
+        isConan -> hc(Color(0xC60D0906))
+        isSaitama -> hc(Color(0xC608080B))
+        isCrimson -> hc(Color(0xC60F0308))
         isPureClear -> Color(0xB8050608)
-        else -> Color(0xC9020612)
+        else -> hc(Color(0xC9020612))
     }
     val cardBgBrush = when {
         isManga -> Brush.verticalGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF3E7D1)))
         isConan -> Brush.verticalGradient(
             listOf(
-                Color(0xFF211710).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
-                Color(0xFF100B07).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
+                hc(Color(0xFF211710)).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
+                hc(Color(0xFF100B07)).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
             )
         )
         isSaitama -> Brush.verticalGradient(
             listOf(
-                Color(0xFF1A1A20).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
-                Color(0xFF0A0A0D).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
+                hc(Color(0xFF1A1A20)).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
+                hc(Color(0xFF0A0A0D)).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
             )
         )
         isCrimson -> Brush.verticalGradient(
             listOf(
-                Color(0xFF2B0713).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
-                Color(0xFF0E0206).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
+                hc(Color(0xFF2B0713)).copy(alpha = (0.88f - clarity * 0.22f).coerceIn(0.62f, 0.92f)),
+                hc(Color(0xFF0E0206)).copy(alpha = (0.92f - clarity * 0.20f).coerceIn(0.68f, 0.96f))
             )
         )
         isPureClear -> Brush.verticalGradient(
@@ -177,95 +180,95 @@ fun NexusUpdateOverlayDialog(
                 Color(0xFF0A0B0E).copy(alpha = (0.78f - clarity * 0.34f).coerceIn(0.38f, 0.78f))
             )
         )
-        else -> Brush.verticalGradient(listOf(Color(0xF5071834), Color(0xF7040E22), Color(0xFA020816)))
+        else -> Brush.verticalGradient(listOf(hc(Color(0xF5071834)), hc(Color(0xF7040E22)), hc(Color(0xFA020816))))
     }
     val sheenColor = when {
         isManga -> Color(0x0E111111)
-        isConan -> Color(0x1AFBBF24)
-        isSaitama -> Color(0x1AFACC15)
-        isCrimson -> Color(0x1AF43F5E)
+        isConan -> hc(Color(0x1AFBBF24))
+        isSaitama -> hc(Color(0x1AFACC15))
+        isCrimson -> hc(Color(0x1AF43F5E))
         isPureClear -> Color(0x14FFFFFF)
-        else -> Color(0x1622D3EE)
+        else -> hc(Color(0x1622D3EE))
     }
     val topGlowColor = when {
         isManga -> Color(0x14111111)
-        isConan -> Color(0x2EFBBF24)
-        isSaitama -> Color(0x2CFACC15)
-        isCrimson -> Color(0x2EF43F5E)
+        isConan -> hc(Color(0x2EFBBF24))
+        isSaitama -> hc(Color(0x2CFACC15))
+        isCrimson -> hc(Color(0x2EF43F5E))
         isPureClear -> Color.White.copy(alpha = glassFillTop)
-        else -> Color(0x2800E5FF)
+        else -> hc(Color(0x2800E5FF))
     }
     val outerBorderGlow = when {
         isManga -> Color(0x44111111)
-        isConan -> Color(0x44FBBF24)
-        isSaitama -> Color(0x44FACC15)
-        isCrimson -> Color(0x48F43F5E)
+        isConan -> hc(Color(0x44FBBF24))
+        isSaitama -> hc(Color(0x44FACC15))
+        isCrimson -> hc(Color(0x48F43F5E))
         isPureClear -> Color(0x36FFFFFF)
-        else -> Color(0x4400E5FF)
+        else -> hc(Color(0x4400E5FF))
     }
     val innerRimBrush = when {
         isManga -> Brush.linearGradient(listOf(Color(0xFF111111), Color(0xFF2E2720), Color(0xFF111111)))
-        isConan -> Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFEF4444), Color(0xFFFBBF24)))
-        isSaitama -> Brush.linearGradient(listOf(Color(0xFFFACC15), Color.White.copy(alpha = 0.88f), Color(0xFFEF4444)))
-        isCrimson -> Brush.linearGradient(listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFE11D48)))
+        isConan -> Brush.linearGradient(listOf(hc(Color(0xFFFDE68A)), hc(Color(0xFFEF4444)), hc(Color(0xFFFBBF24))))
+        isSaitama -> Brush.linearGradient(listOf(hc(Color(0xFFFACC15)), Color.White.copy(alpha = 0.88f), hc(Color(0xFFEF4444))))
+        isCrimson -> Brush.linearGradient(listOf(hc(Color(0xFFFDA4AF)), hc(Color(0xFFF43F5E)), hc(Color(0xFFE11D48))))
         isPureClear -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.92f), Color(0xFFD4D4D8).copy(alpha = 0.52f), Color.White))
-        else -> Brush.linearGradient(listOf(Color(0xFF00F0FF), Color(0xFF0EA5E9), Color(0xFF22E4FF)))
+        else -> Brush.linearGradient(listOf(hc(Color(0xFF00F0FF)), hc(Color(0xFF0EA5E9)), hc(Color(0xFF22E4FF))))
     }
     val accentMain = when {
         isManga -> Color(0xFF111111)
-        isConan -> Color(0xFFFDE68A)
-        isSaitama -> Color(0xFFFACC15)
-        isCrimson -> Color(0xFFFDA4AF)
+        isConan -> hc(Color(0xFFFDE68A))
+        isSaitama -> hc(Color(0xFFFACC15))
+        isCrimson -> hc(Color(0xFFFDA4AF))
         isPureClear -> Color.White
-        else -> Color(0xFF22E4FF)
+        else -> hc(Color(0xFF22E4FF))
     }
     val closeChipBg = when {
         isManga -> Color(0xFFF0E3CA)
-        isConan -> Color(0x26FBBF24)
-        isSaitama -> Color(0x26FACC15)
-        isCrimson -> Color(0x2AF43F5E)
+        isConan -> hc(Color(0x26FBBF24))
+        isSaitama -> hc(Color(0x26FACC15))
+        isCrimson -> hc(Color(0x2AF43F5E))
         isPureClear -> Color(0x1EFFFFFF)
-        else -> Color(0x2238BDF8)
+        else -> hc(Color(0x2238BDF8))
     }
     val closeChipBorder = when {
         isManga -> Color(0xFF111111)
-        isConan -> Color(0x66FBBF24)
-        isSaitama -> Color(0x66FACC15)
-        isCrimson -> Color(0x66F43F5E)
+        isConan -> hc(Color(0x66FBBF24))
+        isSaitama -> hc(Color(0x66FACC15))
+        isCrimson -> hc(Color(0x66F43F5E))
         isPureClear -> Color(0x48FFFFFF)
-        else -> Color(0x4438BDF8)
+        else -> hc(Color(0x4438BDF8))
     }
     val oldVersionBg = when {
         isManga -> Color(0xFFF0E3CA)
-        isConan -> Color(0x8C18100A)
-        isSaitama -> Color(0x8C141418)
-        isCrimson -> Color(0x8C210610)
+        isConan -> hc(Color(0x8C18100A))
+        isSaitama -> hc(Color(0x8C141418))
+        isCrimson -> hc(Color(0x8C210610))
         isPureClear -> Color.White.copy(alpha = glassFillBot)
-        else -> Color(0xCC061329)
+        else -> hc(Color(0xCC061329))
     }
     val oldVersionBorder = when {
         isManga -> Color(0xFF111111)
-        isConan -> Color(0x55FBBF24)
-        isSaitama -> Color(0x50FACC15)
-        isCrimson -> Color(0x55F43F5E)
+        isConan -> hc(Color(0x55FBBF24))
+        isSaitama -> hc(Color(0x50FACC15))
+        isCrimson -> hc(Color(0x55F43F5E))
         isPureClear -> Color(0x44FFFFFF)
-        else -> Color(0xFF2B4C78)
+        else -> hc(Color(0xFF2B4C78))
     }
     val chevronLeft = when {
         isManga -> Color(0xFF544738)
-        isConan -> Color(0xFFEF4444)
-        isSaitama -> Color(0xFFEF4444)
-        isCrimson -> Color(0xFFE11D48)
+        isConan -> hc(Color(0xFFEF4444))
+        isSaitama -> hc(Color(0xFFEF4444))
+        isCrimson -> hc(Color(0xFFE11D48))
         isPureClear -> Color(0xFFA1A1AA)
-        else -> Color(0xFF00C8FF)
+        else -> hc(Color(0xFF00C8FF))
     }
     val newVerBrush = when {
         isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF27221D)))
-        isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24)))
-        isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15)))
-        isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFFB7185), Color(0xFFE11D48)))
+        isConan -> Brush.horizontalGradient(listOf(hc(Color(0xFFFDE68A)), hc(Color(0xFFFBBF24))))
+        isSaitama -> Brush.horizontalGradient(listOf(hc(Color(0xFFFEF08A)), hc(Color(0xFFFACC15))))
+        isCrimson -> Brush.horizontalGradient(listOf(hc(Color(0xFFFB7185)), hc(Color(0xFFE11D48))))
         isPureClear -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.94f), Color(0xFFE4E4E7)))
-        else -> Brush.horizontalGradient(listOf(Color(0xFF7BF4FF), Color(0xFF1CCBFF)))
+        else -> Brush.horizontalGradient(listOf(hc(Color(0xFF7BF4FF)), hc(Color(0xFF1CCBFF))))
     }
     val newVerTextColor = when {
         isManga -> Color(0xFFFCF8EF)
@@ -277,27 +280,27 @@ fun NexusUpdateOverlayDialog(
     }
     val dividerBrush = when {
         isManga -> Brush.horizontalGradient(listOf(Color(0x33111111), Color(0xFF111111), Color(0x33111111)))
-        isConan -> Brush.horizontalGradient(listOf(Color(0x33FBBF24), Color(0xCCFDE68A), Color(0x44EF4444)))
-        isSaitama -> Brush.horizontalGradient(listOf(Color(0x33FACC15), Color(0xCCFACC15), Color(0x44EF4444)))
-        isCrimson -> Brush.horizontalGradient(listOf(Color(0x33F43F5E), Color(0xCCFDA4AF), Color(0x44E11D48)))
+        isConan -> Brush.horizontalGradient(listOf(hc(Color(0x33FBBF24)), hc(Color(0xCCFDE68A)), hc(Color(0x44EF4444))))
+        isSaitama -> Brush.horizontalGradient(listOf(hc(Color(0x33FACC15)), hc(Color(0xCCFACC15)), hc(Color(0x44EF4444))))
+        isCrimson -> Brush.horizontalGradient(listOf(hc(Color(0x33F43F5E)), hc(Color(0xCCFDA4AF)), hc(Color(0x44E11D48))))
         isPureClear -> Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x99FFFFFF), Color(0x22FFFFFF)))
-        else -> Brush.horizontalGradient(listOf(Color(0x3300E5FF), Color(0xCC1EE6FF), Color(0x5500E5FF)))
+        else -> Brush.horizontalGradient(listOf(hc(Color(0x3300E5FF)), hc(Color(0xCC1EE6FF)), hc(Color(0x5500E5FF))))
     }
     val ribbonBrush = when {
         isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF2E2720)))
-        isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFEF4444)))
-        isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEF4444)))
-        isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFBE123C)))
+        isConan -> Brush.horizontalGradient(listOf(hc(Color(0xFFFDE68A)), hc(Color(0xFFFBBF24)), hc(Color(0xFFEF4444))))
+        isSaitama -> Brush.horizontalGradient(listOf(hc(Color(0xFFFEF08A)), hc(Color(0xFFFACC15)), hc(Color(0xFFEF4444))))
+        isCrimson -> Brush.horizontalGradient(listOf(hc(Color(0xFFFDA4AF)), hc(Color(0xFFF43F5E)), hc(Color(0xFFBE123C))))
         isPureClear -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.94f), Color(0xFFD4D4D8)))
-        else -> Brush.horizontalGradient(listOf(Color(0xFF72F2FF), Color(0xFF12B9F5), Color(0xFF0284C7)))
+        else -> Brush.horizontalGradient(listOf(hc(Color(0xFF72F2FF)), hc(Color(0xFF12B9F5)), hc(Color(0xFF0284C7))))
     }
     val ctaBrush = when {
         isManga -> Brush.horizontalGradient(listOf(Color(0xFF111111), Color(0xFF27221D)))
-        isConan -> Brush.horizontalGradient(listOf(Color(0xFFFDE68A), Color(0xFFFBBF24)))
-        isSaitama -> Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15)))
-        isCrimson -> Brush.horizontalGradient(listOf(Color(0xFFF43F5E), Color(0xFFE11D48), Color(0xFFBE123C)))
+        isConan -> Brush.horizontalGradient(listOf(hc(Color(0xFFFDE68A)), hc(Color(0xFFFBBF24))))
+        isSaitama -> Brush.horizontalGradient(listOf(hc(Color(0xFFFEF08A)), hc(Color(0xFFFACC15))))
+        isCrimson -> Brush.horizontalGradient(listOf(hc(Color(0xFFF43F5E)), hc(Color(0xFFE11D48)), hc(Color(0xFFBE123C))))
         isPureClear -> Brush.horizontalGradient(listOf(Color.White, Color(0xFFE4E4E7)))
-        else -> Brush.horizontalGradient(listOf(Color(0xFF24D6FF), Color(0xFF389BFF), Color(0xFF3B6EFF)))
+        else -> Brush.horizontalGradient(listOf(hc(Color(0xFF24D6FF)), hc(Color(0xFF389BFF)), hc(Color(0xFF3B6EFF))))
     }
     val ctaTextColor = when {
         isManga -> Color(0xFFFCF8EF)

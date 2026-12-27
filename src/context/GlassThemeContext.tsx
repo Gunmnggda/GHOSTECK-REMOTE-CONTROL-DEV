@@ -216,7 +216,7 @@ function rotateRgbHue(r: number, g: number, b: number, deg: number): [number, nu
   ];
 }
 
-function shiftCssColorHue(color: string, deg: number): string {
+export function shiftCssColorHue(color: string, deg: number): string {
   const norm = normalizeHue(deg);
   if (norm < 0.5 || norm > 359.5) return color;
   const rgbaMatch = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
@@ -417,6 +417,200 @@ export const GlassThemeProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     root.style.setProperty('--nexus-glow-1', sc(bgSpec.glow1));
     root.style.setProperty('--nexus-glow-2', sc(bgSpec.glow2));
     root.style.setProperty('--nexus-glow-3', sc(bgSpec.glow3));
+
+    // Semantic hue-shifted surface/accent tokens so ALL dashboard CSS chrome harmonizes cleanly
+    const isCobaltTheme = config.backgroundStyle === 'KACA_CAIR_BENING' || config.backgroundStyle === 'KACA_BIRU_ROBOT';
+    const isConanTheme = config.backgroundStyle === 'DETEKTIF_CONAN_KOMIK';
+    const isSaitamaTheme = config.backgroundStyle === 'SAITAMA_KOMIK';
+    const isCrimsonTheme = config.backgroundStyle === 'PUTRI_PITA_MERAH';
+    if (isCobaltTheme || isConanTheme || isSaitamaTheme || isCrimsonTheme) {
+      const base = isCobaltTheme
+        ? {
+            a1: 'rgba(147, 197, 253, 1)',
+            a2: 'rgba(59, 130, 246, 1)',
+            a3: 'rgba(29, 78, 216, 1)',
+            a4: 'rgba(56, 189, 248, 1)',
+            dark1: 'rgba(37, 99, 235, 0.24)',
+            dark2: 'rgba(15, 42, 108, 0.34)',
+            dark3: 'rgba(3, 10, 36, 0.72)',
+            shadow: 'rgba(2, 6, 23, 0.94)',
+            glow: 'rgba(59, 130, 246, 0.34)',
+            glowStrong: 'rgba(59, 130, 246, 0.45)',
+            rim1: 'rgba(255, 255, 255, 0.88)',
+            rim2: 'rgba(96, 165, 250, 0.68)',
+            rim3: 'rgba(56, 189, 248, 0.48)',
+            rim4: 'rgba(191, 219, 254, 0.65)',
+            rim5: 'rgba(59, 130, 246, 0.76)',
+            cta1: 'rgba(147, 197, 253, 0.78)',
+            cta2: 'rgba(59, 130, 246, 0.82)',
+            cta3: 'rgba(29, 78, 216, 0.90)',
+            ctaHover1: 'rgba(191, 219, 254, 0.88)',
+            ctaHover2: 'rgba(59, 130, 246, 0.92)',
+            ctaHover3: 'rgba(37, 99, 235, 0.95)',
+            ctaBorder: 'rgba(219, 234, 254, 0.86)',
+            sq1: 'rgba(96, 165, 250, 0.42)',
+            sq2: 'rgba(29, 78, 216, 0.48)',
+            pill1: 'rgba(96, 165, 250, 0.36)',
+            pill2: 'rgba(37, 99, 235, 0.28)',
+            pill3: 'rgba(15, 42, 108, 0.42)',
+            int1: 'rgba(59, 130, 246, 0.20)',
+            int2: 'rgba(15, 42, 108, 0.28)',
+            intH1: 'rgba(96, 165, 250, 0.30)',
+            intH2: 'rgba(29, 78, 216, 0.36)',
+            inp1: 'rgba(30, 64, 175, 0.24)',
+            inp2: 'rgba(4, 12, 36, 0.55)',
+            hard: 'rgba(37, 99, 235, 0.55)',
+            solid: '#60A5FA',
+          }
+        : isConanTheme
+          ? {
+              a1: 'rgba(253, 230, 138, 1)',
+              a2: 'rgba(251, 191, 36, 1)',
+              a3: 'rgba(239, 68, 68, 1)',
+              a4: 'rgba(245, 158, 11, 1)',
+              dark1: 'rgba(38, 27, 18, 0.42)',
+              dark2: 'rgba(18, 12, 8, 0.56)',
+              dark3: 'rgba(7, 5, 4, 0.84)',
+              shadow: 'rgba(7, 5, 4, 0.96)',
+              glow: 'rgba(251, 191, 36, 0.26)',
+              glowStrong: 'rgba(251, 191, 36, 0.42)',
+              rim1: 'rgba(253, 230, 138, 0.92)',
+              rim2: 'rgba(251, 191, 36, 0.74)',
+              rim3: 'rgba(239, 68, 68, 0.58)',
+              rim4: 'rgba(255, 255, 255, 0.66)',
+              rim5: 'rgba(245, 158, 11, 0.78)',
+              cta1: '#FDE68A',
+              cta2: '#FBBF24',
+              cta3: '#F59E0B',
+              ctaHover1: '#FEF3C7',
+              ctaHover2: '#FBBF24',
+              ctaHover3: '#F59E0B',
+              ctaBorder: 'rgba(254, 243, 199, 0.95)',
+              sq1: 'rgba(251, 191, 36, 0.34)',
+              sq2: 'rgba(146, 64, 14, 0.42)',
+              pill1: 'rgba(251, 191, 36, 0.34)',
+              pill2: 'rgba(217, 119, 6, 0.28)',
+              pill3: 'rgba(69, 26, 3, 0.45)',
+              int1: 'rgba(251, 191, 36, 0.16)',
+              int2: 'rgba(38, 27, 18, 0.36)',
+              intH1: 'rgba(251, 191, 36, 0.28)',
+              intH2: 'rgba(180, 83, 9, 0.34)',
+              inp1: 'rgba(120, 53, 15, 0.24)',
+              inp2: 'rgba(14, 9, 5, 0.62)',
+              hard: 'rgba(185, 28, 28, 0.85)',
+              solid: '#FBBF24',
+            }
+          : isSaitamaTheme
+            ? {
+                a1: 'rgba(254, 240, 138, 1)',
+                a2: 'rgba(250, 204, 21, 1)',
+                a3: 'rgba(239, 68, 68, 1)',
+                a4: 'rgba(234, 179, 8, 1)',
+                dark1: 'rgba(28, 28, 34, 0.42)',
+                dark2: 'rgba(12, 12, 16, 0.56)',
+                dark3: 'rgba(6, 6, 8, 0.84)',
+                shadow: 'rgba(5, 5, 7, 0.96)',
+                glow: 'rgba(250, 204, 21, 0.26)',
+                glowStrong: 'rgba(250, 204, 21, 0.44)',
+                rim1: 'rgba(255, 255, 255, 0.92)',
+                rim2: 'rgba(250, 204, 21, 0.86)',
+                rim3: 'rgba(239, 68, 68, 0.66)',
+                rim4: 'rgba(254, 240, 138, 0.78)',
+                rim5: 'rgba(250, 204, 21, 0.78)',
+                cta1: '#FEF08A',
+                cta2: '#FACC15',
+                cta3: '#EAB308',
+                ctaHover1: '#FEF9C3',
+                ctaHover2: '#FACC15',
+                ctaHover3: '#EAB308',
+                ctaBorder: 'rgba(255, 255, 255, 0.94)',
+                sq1: 'rgba(250, 204, 21, 0.34)',
+                sq2: 'rgba(161, 98, 7, 0.40)',
+                pill1: 'rgba(250, 204, 21, 0.36)',
+                pill2: 'rgba(234, 179, 8, 0.26)',
+                pill3: 'rgba(28, 28, 34, 0.48)',
+                int1: 'rgba(250, 204, 21, 0.16)',
+                int2: 'rgba(28, 28, 34, 0.38)',
+                intH1: 'rgba(250, 204, 21, 0.28)',
+                intH2: 'rgba(161, 98, 7, 0.32)',
+                inp1: 'rgba(39, 39, 42, 0.32)',
+                inp2: 'rgba(7, 7, 10, 0.64)',
+                hard: 'rgba(239, 68, 68, 0.85)',
+                solid: '#FACC15',
+              }
+            : {
+                a1: 'rgba(253, 164, 175, 1)',
+                a2: 'rgba(244, 63, 94, 1)',
+                a3: 'rgba(225, 29, 72, 1)',
+                a4: 'rgba(159, 18, 57, 1)',
+                dark1: 'rgba(56, 9, 23, 0.44)',
+                dark2: 'rgba(24, 4, 11, 0.58)',
+                dark3: 'rgba(9, 2, 5, 0.84)',
+                shadow: 'rgba(8, 1, 4, 0.96)',
+                glow: 'rgba(244, 63, 94, 0.32)',
+                glowStrong: 'rgba(244, 63, 94, 0.48)',
+                rim1: 'rgba(255, 255, 255, 0.92)',
+                rim2: 'rgba(253, 164, 175, 0.74)',
+                rim3: 'rgba(244, 63, 94, 0.66)',
+                rim4: 'rgba(225, 29, 72, 0.72)',
+                rim5: 'rgba(255, 228, 230, 0.62)',
+                cta1: 'rgba(251, 113, 133, 0.86)',
+                cta2: 'rgba(225, 29, 72, 0.90)',
+                cta3: 'rgba(159, 18, 57, 0.95)',
+                ctaHover1: 'rgba(253, 164, 175, 0.92)',
+                ctaHover2: 'rgba(244, 63, 94, 0.94)',
+                ctaHover3: 'rgba(190, 18, 60, 0.96)',
+                ctaBorder: 'rgba(255, 228, 230, 0.88)',
+                sq1: 'rgba(244, 63, 94, 0.42)',
+                sq2: 'rgba(159, 18, 57, 0.48)',
+                pill1: 'rgba(244, 63, 94, 0.36)',
+                pill2: 'rgba(225, 29, 72, 0.28)',
+                pill3: 'rgba(56, 9, 23, 0.46)',
+                int1: 'rgba(244, 63, 94, 0.20)',
+                int2: 'rgba(56, 9, 23, 0.36)',
+                intH1: 'rgba(244, 63, 94, 0.32)',
+                intH2: 'rgba(159, 18, 57, 0.40)',
+                inp1: 'rgba(136, 19, 55, 0.28)',
+                inp2: 'rgba(14, 3, 7, 0.62)',
+                hard: 'rgba(225, 29, 72, 0.62)',
+                solid: '#F43F5E',
+              };
+      root.style.setProperty('--nexus-t-shadow', sc(base.shadow));
+      root.style.setProperty('--nexus-t-glow', sc(base.glow));
+      root.style.setProperty('--nexus-t-glow-strong', sc(base.glowStrong));
+      root.style.setProperty('--nexus-t-rim-1', sc(base.rim1));
+      root.style.setProperty('--nexus-t-rim-2', sc(base.rim2));
+      root.style.setProperty('--nexus-t-rim-3', sc(base.rim3));
+      root.style.setProperty('--nexus-t-rim-4', sc(base.rim4));
+      root.style.setProperty('--nexus-t-rim-5', sc(base.rim5));
+      root.style.setProperty('--nexus-t-dock-1', sc(base.dark1));
+      root.style.setProperty('--nexus-t-dock-2', sc(base.dark2));
+      root.style.setProperty('--nexus-t-dock-3', sc(base.dark3));
+      root.style.setProperty('--nexus-t-cta-1', sc(base.cta1));
+      root.style.setProperty('--nexus-t-cta-2', sc(base.cta2));
+      root.style.setProperty('--nexus-t-cta-3', sc(base.cta3));
+      root.style.setProperty('--nexus-t-cta-h1', sc(base.ctaHover1));
+      root.style.setProperty('--nexus-t-cta-h2', sc(base.ctaHover2));
+      root.style.setProperty('--nexus-t-cta-h3', sc(base.ctaHover3));
+      root.style.setProperty('--nexus-t-cta-border', sc(base.ctaBorder));
+      root.style.setProperty('--nexus-t-sq-1', sc(base.sq1));
+      root.style.setProperty('--nexus-t-sq-2', sc(base.sq2));
+      root.style.setProperty('--nexus-t-pill-1', sc(base.pill1));
+      root.style.setProperty('--nexus-t-pill-2', sc(base.pill2));
+      root.style.setProperty('--nexus-t-pill-3', sc(base.pill3));
+      root.style.setProperty('--nexus-t-int-1', sc(base.int1));
+      root.style.setProperty('--nexus-t-int-2', sc(base.int2));
+      root.style.setProperty('--nexus-t-int-h1', sc(base.intH1));
+      root.style.setProperty('--nexus-t-int-h2', sc(base.intH2));
+      root.style.setProperty('--nexus-t-inp-1', sc(base.inp1));
+      root.style.setProperty('--nexus-t-inp-2', sc(base.inp2));
+      root.style.setProperty('--nexus-t-hard', sc(base.hard));
+      root.style.setProperty('--nexus-t-solid', sc(base.solid));
+      root.style.setProperty('--nexus-t-a1', sc(base.a1));
+      root.style.setProperty('--nexus-t-a2', sc(base.a2));
+      root.style.setProperty('--nexus-t-a3', sc(base.a3));
+      root.style.setProperty('--nexus-t-a4', sc(base.a4));
+    }
   }, [config]);
 
   const updateConfig = (patch: Partial<NexusGlassWebConfig>) => {

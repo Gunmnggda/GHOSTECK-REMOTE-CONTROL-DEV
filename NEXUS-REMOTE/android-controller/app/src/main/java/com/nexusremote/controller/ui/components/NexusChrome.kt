@@ -101,6 +101,7 @@ import com.nexusremote.controller.ui.navigation.NexusRoutes
 import com.nexusremote.controller.ui.theme.GlassCard
 import com.nexusremote.controller.ui.theme.LocalGlassConfig
 import com.nexusremote.controller.ui.theme.NexusColors
+import com.nexusremote.controller.ui.theme.shiftColorHue
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -219,34 +220,34 @@ fun GlassSubNavBar(
                                                 )
                                                 style.isConanComic -> Brush.sweepGradient(
                                                     listOf(
-                                                        Color(0xFFFDE68A).copy(alpha = 0.96f),
-                                                        Color(0xFFFBBF24).copy(alpha = 0.92f),
-                                                        Color(0xFFEF4444).copy(alpha = 0.86f),
-                                                        Color(0xFFFDE68A).copy(alpha = 0.96f)
+                                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.96f),
+                                                        shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift).copy(alpha = 0.92f),
+                                                        shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.86f),
+                                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.96f)
                                                     )
                                                 )
                                                 style.isSaitamaComic -> Brush.sweepGradient(
                                                     listOf(
-                                                        Color(0xFFFACC15).copy(alpha = 0.96f),
+                                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.96f),
                                                         Color.White.copy(alpha = 0.92f),
-                                                        Color(0xFFEF4444).copy(alpha = 0.88f),
-                                                        Color(0xFFFACC15).copy(alpha = 0.96f)
+                                                        shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.88f),
+                                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.96f)
                                                     )
                                                 )
                                                 style.isCrimsonLady -> Brush.sweepGradient(
                                                     listOf(
                                                         Color.White.copy(alpha = 0.95f),
-                                                        Color(0xFFF43F5E).copy(alpha = 0.92f),
-                                                        Color(0xFFFCA5A5).copy(alpha = 0.88f),
+                                                        shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift).copy(alpha = 0.92f),
+                                                        shiftColorHue(Color(0xFFFCA5A5), cfg.themeHueShift).copy(alpha = 0.88f),
                                                         Color.White.copy(alpha = 0.95f)
                                                     )
                                                 )
                                                 else -> Brush.sweepGradient(
                                                     listOf(
                                                         Color.White.copy(alpha = 0.96f),
-                                                        Color(0xFF60A5FA).copy(alpha = 0.92f),
-                                                        Color(0xFF38BDF8).copy(alpha = 0.84f),
-                                                        Color(0xFF93C5FD).copy(alpha = 0.88f),
+                                                        shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift).copy(alpha = 0.92f),
+                                                        shiftColorHue(Color(0xFF38BDF8), cfg.themeHueShift).copy(alpha = 0.84f),
+                                                        shiftColorHue(Color(0xFF93C5FD), cfg.themeHueShift).copy(alpha = 0.88f),
                                                         Color.White.copy(alpha = 0.96f)
                                                     )
                                                 )
@@ -342,8 +343,8 @@ fun FloatingGlassHeader(
                                     )
                                     else -> Brush.linearGradient(
                                         listOf(
-                                            style.primaryGlow.copy(alpha = 0.28f),
-                                            style.secondaryGlow.copy(alpha = 0.24f)
+                                            shiftColorHue(style.primaryGlow, cfg.themeHueShift).copy(alpha = 0.28f),
+                                            shiftColorHue(style.secondaryGlow, cfg.themeHueShift).copy(alpha = 0.24f)
                                         )
                                     )
                                 },
@@ -362,33 +363,33 @@ fun FloatingGlassHeader(
                                     )
                                     style.isConanComic -> Brush.sweepGradient(
                                         listOf(
-                                            Color(0xFFFDE68A).copy(alpha = 0.92f),
-                                            Color(0xFFFBBF24).copy(alpha = 0.88f),
-                                            Color(0xFFEF4444).copy(alpha = 0.82f),
-                                            Color(0xFFFDE68A).copy(alpha = 0.92f)
+                                            shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.92f),
+                                            shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift).copy(alpha = 0.88f),
+                                            shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.82f),
+                                            shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.92f)
                                         )
                                     )
                                     style.isSaitamaComic -> Brush.sweepGradient(
                                         listOf(
-                                            Color(0xFFFACC15).copy(alpha = 0.94f),
+                                            shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.94f),
                                             Color.White.copy(alpha = 0.88f),
-                                            Color(0xFFEF4444).copy(alpha = 0.84f),
-                                            Color(0xFFFACC15).copy(alpha = 0.94f)
+                                            shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.84f),
+                                            shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.94f)
                                         )
                                     )
                                     style.isCrimsonLady -> Brush.sweepGradient(
                                         listOf(
                                             Color.White.copy(alpha = 0.90f),
-                                            Color(0xFFF43F5E).copy(alpha = 0.88f),
-                                            Color(0xFFFCA5A5).copy(alpha = 0.80f),
+                                            shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift).copy(alpha = 0.88f),
+                                            shiftColorHue(Color(0xFFFCA5A5), cfg.themeHueShift).copy(alpha = 0.80f),
                                             Color.White.copy(alpha = 0.90f)
                                         )
                                     )
                                     else -> Brush.sweepGradient(
                                         listOf(
                                             Color.White.copy(alpha = 0.90f),
-                                            Color(0xFF60A5FA).copy(alpha = 0.85f),
-                                            Color(0xFF38BDF8).copy(alpha = 0.72f),
+                                            shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift).copy(alpha = 0.85f),
+                                            shiftColorHue(Color(0xFF38BDF8), cfg.themeHueShift).copy(alpha = 0.72f),
                                             Color.White.copy(alpha = 0.90f)
                                         )
                                     )
@@ -573,7 +574,7 @@ fun FloatingLiquidGlassDock(
                 .fillMaxWidth()
                 .widthIn(max = 760.dp),
             cornerRadiusOverride = pillRadius,
-            accent = cfg.backgroundStyle.primaryGlow
+            accent = shiftColorHue(cfg.backgroundStyle.primaryGlow, cfg.themeHueShift)
         ) {
             Box(
                 modifier = Modifier
@@ -701,32 +702,32 @@ fun FloatingLiquidGlassDock(
                                         Color.White.copy(alpha = 0.96f)
                                     )
                                     style.isConanComic -> listOf(
-                                        Color(0xFFFDE68A).copy(alpha = 0.98f),
-                                        Color(0xFFFBBF24).copy(alpha = 0.92f),
-                                        Color(0xFFEF4444).copy(alpha = 0.88f),
+                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.98f),
+                                        shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift).copy(alpha = 0.92f),
+                                        shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.88f),
                                         Color.White.copy(alpha = 0.88f),
-                                        Color(0xFFFDE68A).copy(alpha = 0.98f)
+                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift).copy(alpha = 0.98f)
                                     )
                                     style.isSaitamaComic -> listOf(
-                                        Color(0xFFFACC15).copy(alpha = 0.98f),
+                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.98f),
                                         Color.White.copy(alpha = 0.94f),
-                                        Color(0xFFEF4444).copy(alpha = 0.90f),
-                                        Color(0xFFFEF08A).copy(alpha = 0.90f),
-                                        Color(0xFFFACC15).copy(alpha = 0.98f)
+                                        shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.90f),
+                                        shiftColorHue(Color(0xFFFEF08A), cfg.themeHueShift).copy(alpha = 0.90f),
+                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.98f)
                                     )
                                     style.isCrimsonLady -> listOf(
                                         Color.White.copy(alpha = 0.96f),
-                                        Color(0xFFF43F5E).copy(alpha = 0.94f),
-                                        Color(0xFFFCA5A5).copy(alpha = 0.88f),
-                                        Color(0xFFE11D48).copy(alpha = 0.90f),
+                                        shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift).copy(alpha = 0.94f),
+                                        shiftColorHue(Color(0xFFFCA5A5), cfg.themeHueShift).copy(alpha = 0.88f),
+                                        shiftColorHue(Color(0xFFE11D48), cfg.themeHueShift).copy(alpha = 0.90f),
                                         Color.White.copy(alpha = 0.96f)
                                     )
                                     else -> listOf(
                                         Color.White.copy(alpha = 0.98f),
-                                        Color(0xFF60A5FA).copy(alpha = 0.94f),
-                                        Color(0xFF38BDF8).copy(alpha = 0.85f),
-                                        Color(0xFF93C5FD).copy(alpha = 0.92f),
-                                        Color(0xFF3B82F6).copy(alpha = 0.84f),
+                                        shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift).copy(alpha = 0.94f),
+                                        shiftColorHue(Color(0xFF38BDF8), cfg.themeHueShift).copy(alpha = 0.85f),
+                                        shiftColorHue(Color(0xFF93C5FD), cfg.themeHueShift).copy(alpha = 0.92f),
+                                        shiftColorHue(Color(0xFF3B82F6), cfg.themeHueShift).copy(alpha = 0.84f),
                                         Color.White.copy(alpha = 0.98f)
                                     )
                                 },

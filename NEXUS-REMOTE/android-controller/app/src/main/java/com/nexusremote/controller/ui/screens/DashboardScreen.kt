@@ -92,6 +92,7 @@ import com.nexusremote.controller.ui.navigation.NexusRoutes
 import com.nexusremote.controller.ui.theme.GlassCard
 import com.nexusremote.controller.ui.theme.LocalGlassConfig
 import com.nexusremote.controller.ui.theme.NexusColors
+import com.nexusremote.controller.ui.theme.shiftColorHue
 import com.nexusremote.controller.ui.viewmodel.ControllerUpdateUiState
 import java.util.Calendar
 
@@ -191,8 +192,8 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 4.dp, bottom = 4.dp)
-                                    .background(Color(0xD8140E0A), RoundedCornerShape(12.dp))
-                                    .border(1.4.dp, Color(0xFFFBBF24), RoundedCornerShape(12.dp))
+                                    .background(shiftColorHue(Color(0xD8140E0A), cfg.themeHueShift), RoundedCornerShape(12.dp))
+                                    .border(1.4.dp, shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -200,14 +201,14 @@ fun DashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .background(Color(0xFFEF4444), CircleShape)
+                                        .background(shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift), CircleShape)
                                 )
                                 Text(
                                     text = "CASE #1412 · CONAN",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.6.sp,
-                                    color = Color(0xFFFEF3C7)
+                                    color = shiftColorHue(Color(0xFFFEF3C7), cfg.themeHueShift)
                                 )
                             }
                         }
@@ -222,7 +223,7 @@ fun DashboardScreen(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .background(Color(0xFFFACC15), RoundedCornerShape(10.dp))
+                                        .background(shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift), RoundedCornerShape(10.dp))
                                         .border(1.5.dp, Color(0xFF09090B), RoundedCornerShape(10.dp))
                                         .padding(horizontal = 9.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +244,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(CircleShape)
-                                        .border(2.dp, Color(0xFFFACC15), CircleShape)
+                                        .border(2.dp, shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift), CircleShape)
                                 )
                             }
                         }
@@ -253,8 +254,8 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 4.dp, bottom = 4.dp)
-                                    .background(Color(0xC824050F), RoundedCornerShape(999.dp))
-                                    .border(1.1.dp, Color(0xFFF43F5E), RoundedCornerShape(999.dp))
+                                    .background(shiftColorHue(Color(0xC824050F), cfg.themeHueShift), RoundedCornerShape(999.dp))
+                                    .border(1.1.dp, shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift), RoundedCornerShape(999.dp))
                                     .padding(horizontal = 11.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -262,13 +263,13 @@ fun DashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(7.dp)
-                                        .background(Color(0xFFF43F5E), CircleShape)
+                                        .background(shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift), CircleShape)
                                 )
                                 Text(
                                     text = "CRIMSON SILK · NEXUS",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFE4E6)
+                                    color = shiftColorHue(Color(0xFFFFE4E6), cfg.themeHueShift)
                                 )
                             }
                         }
@@ -475,26 +476,26 @@ fun DashboardScreen(
                                                     )
                                                     cfg.backgroundStyle.isCobaltLiquid -> Brush.linearGradient(
                                                         listOf(
-                                                            Color(0xFF60A5FA).copy(alpha = 0.55f),
-                                                            Color(0xFF1D4ED8).copy(alpha = 0.45f)
+                                                            shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift).copy(alpha = 0.55f),
+                                                            shiftColorHue(Color(0xFF1D4ED8), cfg.themeHueShift).copy(alpha = 0.45f)
                                                         )
                                                     )
                                                     cfg.backgroundStyle.isConanComic -> Brush.linearGradient(
                                                         listOf(
-                                                            Color(0xFFFBBF24).copy(alpha = 0.42f),
-                                                            Color(0xFFEF4444).copy(alpha = 0.36f)
+                                                            shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift).copy(alpha = 0.42f),
+                                                            shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.36f)
                                                         )
                                                     )
                                                     cfg.backgroundStyle.isSaitamaComic -> Brush.linearGradient(
                                                         listOf(
-                                                            Color(0xFFFACC15).copy(alpha = 0.48f),
-                                                            Color(0xFFEF4444).copy(alpha = 0.36f)
+                                                            shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.48f),
+                                                            shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.36f)
                                                         )
                                                     )
                                                     cfg.backgroundStyle.isCrimsonLady -> Brush.linearGradient(
                                                         listOf(
-                                                            Color(0xFFF43F5E).copy(alpha = 0.50f),
-                                                            Color(0xFF881337).copy(alpha = 0.48f)
+                                                            shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift).copy(alpha = 0.50f),
+                                                            shiftColorHue(Color(0xFF881337), cfg.themeHueShift).copy(alpha = 0.48f)
                                                         )
                                                     )
                                                     cfg.backgroundStyle.isAnimeDark -> Brush.linearGradient(
@@ -516,10 +517,10 @@ fun DashboardScreen(
                                                 if (isManga) 2.dp else 1.dp,
                                                 when {
                                                     isManga -> Color(0xFF111111)
-                                                    cfg.backgroundStyle.isCobaltLiquid -> Color(0xCC93C5FD)
-                                                    cfg.backgroundStyle.isConanComic -> Color(0xCCFBBF24)
-                                                    cfg.backgroundStyle.isSaitamaComic -> Color(0xCCFACC15)
-                                                    cfg.backgroundStyle.isCrimsonLady -> Color(0xCCF43F5E)
+                                                    cfg.backgroundStyle.isCobaltLiquid -> shiftColorHue(Color(0xCC93C5FD), cfg.themeHueShift)
+                                                    cfg.backgroundStyle.isConanComic -> shiftColorHue(Color(0xCCFBBF24), cfg.themeHueShift)
+                                                    cfg.backgroundStyle.isSaitamaComic -> shiftColorHue(Color(0xCCFACC15), cfg.themeHueShift)
+                                                    cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0xCCF43F5E), cfg.themeHueShift)
                                                     else -> Color.White.copy(alpha = 0.72f)
                                                 },
                                                 RoundedCornerShape(if (isManga) 6.dp else 14.dp)
@@ -536,7 +537,7 @@ fun DashboardScreen(
                                         Text(
                                             text = greeting,
                                             fontSize = 12.sp,
-                                            color = if (cfg.backgroundStyle.isCobaltLiquid) Color(0xFFDBEAFE) else NexusColors.TextMuted,
+                                            color = if (cfg.backgroundStyle.isCobaltLiquid) shiftColorHue(Color(0xFFDBEAFE), cfg.themeHueShift) else NexusColors.TextMuted,
                                             fontWeight = FontWeight.SemiBold,
                                             fontStyle = if (isManga) FontStyle.Italic else FontStyle.Normal
                                         )
@@ -561,8 +562,8 @@ fun DashboardScreen(
                                         .background(
                                             when {
                                                 isManga -> Color(0xFFFCF8EF)
-                                                cfg.backgroundStyle.isCobaltLiquid -> Color(0x281D4ED8)
-                                                cfg.backgroundStyle.isCrimsonLady -> Color(0x309F1239)
+                                                cfg.backgroundStyle.isCobaltLiquid -> shiftColorHue(Color(0x281D4ED8), cfg.themeHueShift)
+                                                cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0x309F1239), cfg.themeHueShift)
                                                 else -> Color.White.copy(alpha = 0.08f)
                                             },
                                             RoundedCornerShape(if (isManga) 6.dp else 999.dp)
@@ -571,10 +572,10 @@ fun DashboardScreen(
                                             if (isManga) 1.5.dp else 1.dp,
                                             when {
                                                 isManga -> Color(0xFF111111)
-                                                cfg.backgroundStyle.isCobaltLiquid -> Color(0x6693C5FD)
-                                                cfg.backgroundStyle.isConanComic -> Color(0x70FBBF24)
-                                                cfg.backgroundStyle.isSaitamaComic -> Color(0x75FACC15)
-                                                cfg.backgroundStyle.isCrimsonLady -> Color(0x70F43F5E)
+                                                cfg.backgroundStyle.isCobaltLiquid -> shiftColorHue(Color(0x6693C5FD), cfg.themeHueShift)
+                                                cfg.backgroundStyle.isConanComic -> shiftColorHue(Color(0x70FBBF24), cfg.themeHueShift)
+                                                cfg.backgroundStyle.isSaitamaComic -> shiftColorHue(Color(0x75FACC15), cfg.themeHueShift)
+                                                cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0x70F43F5E), cfg.themeHueShift)
                                                 else -> Color.White.copy(alpha = 0.35f)
                                             },
                                             RoundedCornerShape(if (isManga) 6.dp else 999.dp)
@@ -685,16 +686,32 @@ fun DashboardScreen(
                                     listOf(Color(0xFFF4F4F5), Color(0xFFD4D4D8), Color(0xFFE4E4E7))
                                 )
                                 cfg.backgroundStyle.isConanComic -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFFDE68A), Color(0xFFFBBF24), Color(0xFFF59E0B))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFF59E0B), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isSaitamaComic -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFEAB308))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFFEF08A), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFEAB308), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isCrimsonLady -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFF43F5E), Color(0xFFE11D48), Color(0xFF9F1239))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFE11D48), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFF9F1239), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isCobaltLiquid -> Brush.horizontalGradient(
-                                    listOf(Color(0xFF60A5FA), Color(0xFF3B82F6), Color(0xFF2563EB))
+                                    listOf(
+                                        shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFF3B82F6), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFF2563EB), cfg.themeHueShift)
+                                    )
                                 )
                                 else -> Brush.horizontalGradient(
                                     listOf(Color(0x2EFFFFFF), Color(0x16FFFFFF), Color(0x28FFFFFF))
@@ -716,10 +733,10 @@ fun DashboardScreen(
                                         if (isManga || cfg.backgroundStyle.isSaitamaComic) 2.dp else 1.1.dp,
                                         when {
                                             isManga -> Color(0xFF111111)
-                                            cfg.backgroundStyle.isCobaltLiquid -> Color(0xCCDBEAFE)
-                                            cfg.backgroundStyle.isConanComic -> Color(0xFFFEF3C7)
+                                            cfg.backgroundStyle.isCobaltLiquid -> shiftColorHue(Color(0xCCDBEAFE), cfg.themeHueShift)
+                                            cfg.backgroundStyle.isConanComic -> shiftColorHue(Color(0xFFFEF3C7), cfg.themeHueShift)
                                             cfg.backgroundStyle.isSaitamaComic -> Color(0xFF09090B)
-                                            cfg.backgroundStyle.isCrimsonLady -> Color(0xCCFECDD3)
+                                            cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0xCCFECDD3), cfg.themeHueShift)
                                             cfg.backgroundStyle.isAnimeDark -> Color.White.copy(alpha = 0.85f)
                                             else -> Color.White.copy(alpha = 0.58f)
                                         },
@@ -836,16 +853,28 @@ fun DashboardScreen(
                                     listOf(Color(0xFFF4F4F5), Color(0xFFD4D4D8))
                                 )
                                 cfg.backgroundStyle.isConanComic -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFFDE68A), Color(0xFFFBBF24))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFFDE68A), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isSaitamaComic -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFFEF08A), Color(0xFFFACC15))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFFEF08A), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isCrimsonLady -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFF43F5E), Color(0xFFBE123C))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFFBE123C), cfg.themeHueShift)
+                                    )
                                 )
                                 cfg.backgroundStyle.isCobaltLiquid -> Brush.horizontalGradient(
-                                    listOf(Color(0xFFDBEAFE), Color(0xFF93C5FD))
+                                    listOf(
+                                        shiftColorHue(Color(0xFFDBEAFE), cfg.themeHueShift),
+                                        shiftColorHue(Color(0xFF93C5FD), cfg.themeHueShift)
+                                    )
                                 )
                                 else -> Brush.horizontalGradient(
                                     listOf(Color(0x28FFFFFF), Color(0x14FFFFFF))
@@ -868,9 +897,9 @@ fun DashboardScreen(
                                         when {
                                             cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
                                             cfg.backgroundStyle.isCobaltLiquid -> Color.White.copy(alpha = 0.85f)
-                                            cfg.backgroundStyle.isConanComic -> Color(0xFFFEF3C7)
+                                            cfg.backgroundStyle.isConanComic -> shiftColorHue(Color(0xFFFEF3C7), cfg.themeHueShift)
                                             cfg.backgroundStyle.isSaitamaComic -> Color(0xFF09090B)
-                                            cfg.backgroundStyle.isCrimsonLady -> Color(0xCCFECDD3)
+                                            cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0xCCFECDD3), cfg.themeHueShift)
                                             else -> Color.White.copy(alpha = 0.55f)
                                         },
                                         RoundedCornerShape(if (cfg.backgroundStyle.isMangaPaper) 6.dp else 12.dp)
@@ -916,9 +945,9 @@ fun DashboardScreen(
                                     .size(width = 3.5.dp, height = 16.dp)
                                     .background(
                                         when {
-                                            cfg.backgroundStyle.isCobaltLiquid -> Color(0xFF60A5FA)
-                                            cfg.backgroundStyle.isConanComic -> Color(0xFFFBBF24)
-                                            cfg.backgroundStyle.isCrimsonLady -> Color(0xFFF43F5E)
+                                            cfg.backgroundStyle.isCobaltLiquid -> shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift)
+                                            cfg.backgroundStyle.isConanComic -> shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift)
+                                            cfg.backgroundStyle.isCrimsonLady -> shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift)
                                             else -> Color.White
                                         },
                                         RoundedCornerShape(999.dp)
@@ -940,7 +969,7 @@ fun DashboardScreen(
                                 fontStyle = FontStyle.Italic,
                                 color = when {
                                     cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
-                                    cfg.backgroundStyle.isSaitamaComic -> Color(0xFFFACC15)
+                                    cfg.backgroundStyle.isSaitamaComic -> shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift)
                                     else -> Color.White.copy(alpha = 0.85f)
                                 }
                             )
@@ -954,7 +983,7 @@ fun DashboardScreen(
                             fontStyle = FontStyle.Italic,
                             color = when {
                                 cfg.backgroundStyle.isMangaPaper -> Color(0xFF111111)
-                                cfg.backgroundStyle.isSaitamaComic -> Color(0xFFFACC15)
+                                cfg.backgroundStyle.isSaitamaComic -> shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift)
                                 else -> Color.White.copy(alpha = 0.92f)
                             }
                         )
@@ -1351,18 +1380,38 @@ private fun QuickActionTile(
     }
     val iconBoxBg = when {
         isManga -> Brush.linearGradient(listOf(Color(0xFFFCF8EF), Color(0xFFF0E3CA)))
-        style.isCobaltLiquid -> Brush.linearGradient(listOf(Color(0xFF60A5FA).copy(alpha = 0.56f), Color(0xFF1D4ED8).copy(alpha = 0.45f)))
-        style.isConanComic -> Brush.linearGradient(listOf(Color(0xFFFBBF24).copy(alpha = 0.42f), Color(0xFFEF4444).copy(alpha = 0.36f)))
-        style.isSaitamaComic -> Brush.linearGradient(listOf(Color(0xFFFACC15).copy(alpha = 0.45f), Color(0xFFEF4444).copy(alpha = 0.34f)))
-        style.isCrimsonLady -> Brush.linearGradient(listOf(Color(0xFFF43F5E).copy(alpha = 0.50f), Color(0xFF881337).copy(alpha = 0.45f)))
+        style.isCobaltLiquid -> Brush.linearGradient(
+            listOf(
+                shiftColorHue(Color(0xFF60A5FA), cfg.themeHueShift).copy(alpha = 0.56f),
+                shiftColorHue(Color(0xFF1D4ED8), cfg.themeHueShift).copy(alpha = 0.45f)
+            )
+        )
+        style.isConanComic -> Brush.linearGradient(
+            listOf(
+                shiftColorHue(Color(0xFFFBBF24), cfg.themeHueShift).copy(alpha = 0.42f),
+                shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.36f)
+            )
+        )
+        style.isSaitamaComic -> Brush.linearGradient(
+            listOf(
+                shiftColorHue(Color(0xFFFACC15), cfg.themeHueShift).copy(alpha = 0.45f),
+                shiftColorHue(Color(0xFFEF4444), cfg.themeHueShift).copy(alpha = 0.34f)
+            )
+        )
+        style.isCrimsonLady -> Brush.linearGradient(
+            listOf(
+                shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift).copy(alpha = 0.50f),
+                shiftColorHue(Color(0xFF881337), cfg.themeHueShift).copy(alpha = 0.45f)
+            )
+        )
         else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)))
     }
     val iconBoxBorder = when {
         isManga -> Color(0xFF111111)
-        style.isCobaltLiquid -> Color(0xCC93C5FD)
-        style.isConanComic -> Color(0xCCFBBF24)
-        style.isSaitamaComic -> Color(0xCCFACC15)
-        style.isCrimsonLady -> Color(0xCCF43F5E)
+        style.isCobaltLiquid -> shiftColorHue(Color(0xCC93C5FD), cfg.themeHueShift)
+        style.isConanComic -> shiftColorHue(Color(0xCCFBBF24), cfg.themeHueShift)
+        style.isSaitamaComic -> shiftColorHue(Color(0xCCFACC15), cfg.themeHueShift)
+        style.isCrimsonLady -> shiftColorHue(Color(0xCCF43F5E), cfg.themeHueShift)
         else -> Color.White.copy(alpha = 0.58f)
     }
 
