@@ -1,11 +1,14 @@
 package com.nexusremote.controller.data.remote
 
 import com.nexusremote.controller.data.model.ActiveSessionInfo
+import com.nexusremote.controller.data.model.AppDailyLimitRule
 import com.nexusremote.controller.data.model.AppLockStatus
+import com.nexusremote.controller.data.model.AppScheduleRule
 import com.nexusremote.controller.data.model.AuditLogEntry
 import com.nexusremote.controller.data.model.AuthStatus
 import com.nexusremote.controller.data.model.DeviceLocationInfo
 import com.nexusremote.controller.data.model.DeviceTelemetry
+import com.nexusremote.controller.data.model.FocusModeState
 import com.nexusremote.controller.data.model.GeofenceZone
 import com.nexusremote.controller.data.model.InstalledApp
 import com.nexusremote.controller.data.model.InviteSession
@@ -140,17 +143,97 @@ class NexusRestClient(rawBaseUrl: String) {
         return executePath(
             "/api/invites/create",
             { it.header("Authorization", "Bearer $token").post(body) }
-        ) { json ->
-            InviteSession(
-                code = json.optString("code"),
-                ownerName = json.optString("ownerName", "NEXUS REMOTE"),
-                joinUrl = json.optString("joinUrl"),
-                deepLinkUrl = json.optString("deepLinkUrl"),
-                clipboardPayload = json.optString("clipboardPayload"),
-                agentDownloadUrl = json.optString("agentDownloadUrl"),
-                expiresAt = json.optString("expiresAt")
-            )
+        ) { json -> parseInvite(json) }
+    }
+
+    suspend fun fetchInvites(token: String, includeHistory: Boolean = true): Result<List<InviteSession>> = executePath(
+        "/api/invites/mine${if (includeHistory) "?includeHistory=1" else ""}",
+        { it.header("Authorization", "Bearer $token").get() }
+    ) { json ->
+        val arr = json.optJSONArray("invites") ?: JSONArray()
+        List(arr.length()) { idx -> parseInvite(arr.getJSONObject(idx)) }
+    }
+
+    suspend fun revokeInvite(token: String, code: String): Result<Unit> = executePath(
+        "/api/invites/$code",
+        { it.header("Authorization", "Bearer $token").delete() }
+    ) { }
+
+    suspend fun updateDeviceProfile(
+        token: String,
+        deviceId: String,
+        name: String,
+        groupLabel: String?,
+        avatarKey: String
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject()
+            .put("name", name.trim())
+            .put("groupLabel", groupLabel?.trim()?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("avatarKey", avatarKey)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/profile",
+            { it.header("Authorization", "Bearer $token").patch(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
+    suspend fun updateDeviceRules(
+        token: String,
+        deviceId: String,
+        schedules: List<AppScheduleRule>,
+        dailyLimits: List<AppDailyLimitRule>
+    ): Result<DeviceTelemetry> {
+        val schedArr = JSONArray().apply {
+            schedules.forEach { s ->
+                put(
+                    JSONObject()
+                        .put("id", s.id)
+                        .put("name", s.name)
+                        .put("startTime", s.startTime)
+                        .put("endTime", s.endTime)
+                        .put("days", JSONArray(s.days))
+                        .put("packages", JSONArray(s.packages))
+                        .put("enabled", s.enabled)
+                )
+            }
         }
+        val limitArr = JSONArray().apply {
+            dailyLimits.forEach { l ->
+                put(
+                    JSONObject()
+                        .put("packageName", l.packageName)
+                        .put("dailyLimitMinutes", l.dailyLimitMinutes)
+                        .put("enabled", l.enabled)
+                )
+            }
+        }
+        val body = JSONObject()
+            .put("schedules", schedArr)
+            .put("dailyLimits", limitArr)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/rules",
+            { it.header("Authorization", "Bearer $token").put(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
+    suspend fun setFocusMode(
+        token: String,
+        deviceId: String,
+        active: Boolean,
+        durationMinutes: Int = 0
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject()
+            .put("active", active)
+            .put("durationMinutes", durationMinutes)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/focus-mode",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
     }
 
     suspend fun approvePairing(token: String, pairingId: String): Result<DeviceTelemetry?> {
@@ -519,9 +602,48 @@ class NexusRestClient(rawBaseUrl: String) {
 
         val geofences = parseGeofences(d.optJSONArray("geofences") ?: JSONArray())
 
+        val schedArr = d.optJSONArray("appSchedules") ?: JSONArray()
+        val appSchedules = List(schedArr.length()) { idx ->
+            val s = schedArr.getJSONObject(idx)
+            val daysJson = s.optJSONArray("days") ?: JSONArray()
+            val pkgsJson = s.optJSONArray("packages") ?: JSONArray()
+            AppScheduleRule(
+                id = s.optString("id"),
+                name = s.optString("name", "Jadwal Fokus"),
+                startTime = s.optString("startTime", "21:00"),
+                endTime = s.optString("endTime", "06:00"),
+                days = List(daysJson.length()) { i -> daysJson.optInt(i, 0) },
+                packages = List(pkgsJson.length()) { i -> pkgsJson.optString(i) }.filter { it.isNotBlank() },
+                enabled = s.optBoolean("enabled", true)
+            )
+        }
+
+        val limArr = d.optJSONArray("appDailyLimits") ?: JSONArray()
+        val appDailyLimits = List(limArr.length()) { idx ->
+            val l = limArr.getJSONObject(idx)
+            AppDailyLimitRule(
+                packageName = l.optString("packageName"),
+                dailyLimitMinutes = l.optInt("dailyLimitMinutes", 60),
+                enabled = l.optBoolean("enabled", true)
+            )
+        }.filter { it.packageName.isNotBlank() }
+
+        val fmObj = d.optJSONObject("focusMode")
+        val focusMode = if (fmObj != null && fmObj.optBoolean("active", false)) {
+            val pkArr = fmObj.optJSONArray("packages") ?: JSONArray()
+            FocusModeState(
+                active = true,
+                startedAt = fmObj.optString("startedAt").takeIf { it.isNotBlank() && it != "null" },
+                endsAt = fmObj.optString("endsAt").takeIf { it.isNotBlank() && it != "null" },
+                packages = List(pkArr.length()) { i -> pkArr.optString(i) }.filter { it.isNotBlank() }
+            )
+        } else FocusModeState()
+
         return DeviceTelemetry(
             id = d.optString("id"),
             name = d.optString("name"),
+            groupLabel = d.optString("groupLabel").takeIf { it.isNotBlank() && it != "null" },
+            avatarKey = d.optString("avatarKey", "smartphone").ifBlank { "smartphone" },
             manufacturer = d.optString("manufacturer", "Android"),
             model = d.optString("model"),
             androidVersion = d.optString("androidVersion"),
@@ -573,9 +695,26 @@ class NexusRestClient(rawBaseUrl: String) {
             lastHeartbeatAt = d.optString("lastHeartbeatAt").takeIf { it.isNotBlank() && it != "null" },
             reconnectRequestedAt = d.optString("reconnectRequestedAt").takeIf { it.isNotBlank() && it != "null" },
             monitoringHistory = history,
-            apps = apps
+            apps = apps,
+            appSchedules = appSchedules,
+            appDailyLimits = appDailyLimits,
+            focusMode = focusMode
         )
     }
+
+    private fun parseInvite(json: JSONObject) = InviteSession(
+        code = json.optString("code"),
+        ownerName = json.optString("ownerName", "NEXUS REMOTE"),
+        joinUrl = json.optString("joinUrl"),
+        deepLinkUrl = json.optString("deepLinkUrl"),
+        clipboardPayload = json.optString("clipboardPayload"),
+        agentDownloadUrl = json.optString("agentDownloadUrl"),
+        expiresAt = json.optString("expiresAt"),
+        usedCount = json.optInt("usedCount", 0),
+        maxUses = json.optInt("maxUses", 1),
+        status = json.optString("status", "active").ifBlank { "active" },
+        revoked = json.optBoolean("revoked", false)
+    )
 
     private fun parseGeofences(arr: JSONArray): List<GeofenceZone> =
         List(arr.length()) { idx ->

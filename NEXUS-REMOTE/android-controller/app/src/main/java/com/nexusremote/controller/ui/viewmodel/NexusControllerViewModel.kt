@@ -15,6 +15,8 @@ import androidx.lifecycle.viewModelScope
 import com.nexusremote.controller.BuildConfig
 import com.nexusremote.controller.MainActivity
 import com.nexusremote.controller.data.model.ActiveSessionInfo
+import com.nexusremote.controller.data.model.AppDailyLimitRule
+import com.nexusremote.controller.data.model.AppScheduleRule
 import com.nexusremote.controller.data.model.AuditLogEntry
 import com.nexusremote.controller.data.model.CommandFeedback
 import com.nexusremote.controller.data.model.DeviceTelemetry
@@ -96,6 +98,9 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _inviteLoading = MutableStateFlow(false)
     val inviteLoading: StateFlow<Boolean> = _inviteLoading
+
+    private val _inviteHistory = MutableStateFlow<List<InviteSession>>(emptyList())
+    val inviteHistory: StateFlow<List<InviteSession>> = _inviteHistory
 
     private val _pendingPairings = MutableStateFlow<List<PairingSession>>(emptyList())
     val pendingPairings: StateFlow<List<PairingSession>> = _pendingPairings
@@ -307,6 +312,17 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
                         postActivityNotification(
                             title = if (eventType == "ENTER") "Masuk Zona Geofence" else "Keluar Zona Geofence",
                             message = summary,
+                            isAlert = true
+                        )
+                    }
+                    "device:alert" -> {
+                        val alertTitle = msg.optString("title", "Peringatan Perangkat")
+                        val alertMsg = msg.optString("message", "Terjadi perubahan status perangkat.")
+                        _statusMessage.value = alertMsg
+                        _unreadNotificationCount.value = _unreadNotificationCount.value + 1
+                        postActivityNotification(
+                            title = alertTitle,
+                            message = alertMsg,
                             isAlert = true
                         )
                     }
@@ -785,18 +801,93 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun generateInvite(onReady: ((InviteSession) -> Unit)? = null) {
+    fun clearActivePairing() {
+        _activePairing.value = null
+    }
+
+    fun refreshInvites() {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.fetchInvites(t, includeHistory = true)
+                .onSuccess { _inviteHistory.value = it }
+        }
+    }
+
+    fun revokeInvite(code: String) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.revokeInvite(t, code)
+                .onSuccess {
+                    if (_activeInvite.value?.code == code) _activeInvite.value = null
+                    refreshInvites()
+                    _statusMessage.value = "Tautan undangan $code dicabut"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mencabut tautan undangan" }
+        }
+    }
+
+    fun generateInvite(
+        expiresInHours: Int = 24,
+        maxUses: Int = 1,
+        onReady: ((InviteSession) -> Unit)? = null
+    ) {
         val t = _token.value ?: return
         if (_inviteLoading.value) return
         viewModelScope.launch {
             _inviteLoading.value = true
-            restClient.createInvite(t)
+            restClient.createInvite(t, expiresInHours = expiresInHours, maxUses = maxUses)
                 .onSuccess {
                     _activeInvite.value = it
+                    refreshInvites()
                     onReady?.invoke(it)
                 }
                 .onFailure { _statusMessage.value = it.message ?: "Gagal membuat tautan undangan" }
             _inviteLoading.value = false
+        }
+    }
+
+    fun updateDeviceProfile(deviceId: String, name: String, groupLabel: String?, avatarKey: String) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.updateDeviceProfile(t, deviceId, name, groupLabel, avatarKey)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = "Profil perangkat \"${updated.name}\" diperbarui"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal memperbarui profil perangkat" }
+        }
+    }
+
+    fun updateDeviceRules(
+        deviceId: String,
+        schedules: List<AppScheduleRule>,
+        dailyLimits: List<AppDailyLimitRule>
+    ) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.updateDeviceRules(t, deviceId, schedules, dailyLimits)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = "Jadwal & batas waktu aplikasi disimpan"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal menyimpan jadwal aplikasi" }
+        }
+    }
+
+    fun setFocusMode(deviceId: String, active: Boolean, durationMinutes: Int = 0) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.setFocusMode(t, deviceId, active, durationMinutes)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = if (active) {
+                        val dur = if (durationMinutes > 0) " ($durationMinutes menit)" else ""
+                        "Mode Fokus aktif pada ${updated.name}$dur"
+                    } else {
+                        "Mode Fokus dimatikan pada ${updated.name}"
+                    }
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mengubah Mode Fokus" }
         }
     }
 

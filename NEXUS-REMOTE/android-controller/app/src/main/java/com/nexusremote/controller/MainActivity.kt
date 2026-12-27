@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 val activePairing by viewModel.activePairing.collectAsState()
                 val activeInvite by viewModel.activeInvite.collectAsState()
                 val inviteLoading by viewModel.inviteLoading.collectAsState()
+                val inviteHistory by viewModel.inviteHistory.collectAsState()
                 val pendingPairings by viewModel.pendingPairings.collectAsState()
                 val auditLogs by viewModel.auditLogs.collectAsState()
                 val statusMsg by viewModel.statusMessage.collectAsState()
@@ -301,9 +302,12 @@ class MainActivity : ComponentActivity() {
                                         reconnectingDeviceId = reconnectingDeviceId,
                                         onSelectDevice = viewModel::selectDevice,
                                         onNavigate = navigateTopLevel,
-                                        onRequestAddDevice = viewModel::generatePairing,
+                                        onRequestAddDevice = { navigateTopLevel(NexusRoutes.DEVICE_MANAGER) },
                                         onOpenUpdateOverlay = viewModel::openUpdateOverlay,
-                                        onReconnectDevice = viewModel::reconnectDevice
+                                        onReconnectDevice = viewModel::reconnectDevice,
+                                        onSetFocusMode = { devId, active, mins ->
+                                            viewModel.setFocusMode(devId, active, mins)
+                                        }
                                     )
                                 }
 
@@ -316,9 +320,18 @@ class MainActivity : ComponentActivity() {
                                         reconnectingDeviceId = reconnectingDeviceId,
                                         activeInvite = activeInvite,
                                         inviteLoading = inviteLoading,
+                                        inviteHistory = inviteHistory,
                                         onSelectDevice = viewModel::selectDevice,
                                         onGeneratePairing = viewModel::generatePairing,
-                                        onGenerateInvite = { onReady -> viewModel.generateInvite(onReady) },
+                                        onClearPairing = viewModel::clearActivePairing,
+                                        onGenerateInvite = { hours, uses, onReady ->
+                                            viewModel.generateInvite(hours, uses, onReady)
+                                        },
+                                        onRefreshInvites = viewModel::refreshInvites,
+                                        onRevokeInvite = viewModel::revokeInvite,
+                                        onUpdateDeviceProfile = { devId, name, group, avatar ->
+                                            viewModel.updateDeviceProfile(devId, name, group, avatar)
+                                        },
                                         onApprovePairing = viewModel::approvePairing,
                                         onRejectPairing = viewModel::rejectPairing,
                                         onRevokeDevice = viewModel::revokeDevice,
@@ -335,6 +348,9 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onUnlockApps = { pkgs ->
                                             selectedDevice?.let { viewModel.sendCommand(it.id, "UNLOCK_APPS", pkgs) }
+                                        },
+                                        onUpdateRules = { devId, schedules, limits ->
+                                            viewModel.updateDeviceRules(devId, schedules, limits)
                                         }
                                     )
                                 }

@@ -54,7 +54,7 @@ class NexusAccessibilityService : AccessibilityService() {
 
         mainHandler.post {
             val active = resolveActiveApplicationPackage()
-            if (active != null && store.isPackageLocked(active) && !hardware.isSystemCriticalPackage(active)) {
+            if (active != null && store.isPackageEffectivelyBlocked(active) && !hardware.isSystemCriticalPackage(active)) {
                 currentForegroundPackage = active
                 enforceIfLocked(active)
             }
@@ -130,8 +130,21 @@ class NexusAccessibilityService : AccessibilityService() {
         }.getOrNull()
     }
 
+    private var lastUsagePkg: String? = null
+    private var lastUsageAtMs: Long = 0L
+
     private fun enforceIfLocked(pkg: String) {
-        if (store.isPackageLocked(pkg) && !hardware.isSystemCriticalPackage(pkg)) {
+        val nowMs = System.currentTimeMillis()
+        val prevPkg = lastUsagePkg
+        if (prevPkg != null && lastUsageAtMs > 0L && nowMs > lastUsageAtMs) {
+            val delta = (nowMs - lastUsageAtMs).coerceAtMost(60_000L)
+            if (!hardware.isSystemCriticalPackage(prevPkg) && prevPkg != packageName) {
+                store.addUsageMillis(prevPkg, delta)
+            }
+        }
+        lastUsagePkg = pkg
+        lastUsageAtMs = nowMs
+        if (store.isPackageEffectivelyBlocked(pkg) && !hardware.isSystemCriticalPackage(pkg)) {
             forceCloseLockedApp(pkg)
         }
     }
@@ -161,13 +174,13 @@ class NexusAccessibilityService : AccessibilityService() {
     }
 
     private fun executeExitSequence(pkg: String) {
-        if (!store.isPackageLocked(pkg) || hardware.isSystemCriticalPackage(pkg)) return
+        if (!store.isPackageEffectivelyBlocked(pkg) || hardware.isSystemCriticalPackage(pkg)) return
         runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
         hardware.forceClosePackage(pkg)
     }
 
     private fun verifyAndForceExitAgain(pkg: String) {
-        if (!store.isPackageLocked(pkg)) return
+        if (!store.isPackageEffectivelyBlocked(pkg)) return
         val current = resolveActiveApplicationPackage()
         if (current == pkg) {
             runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
@@ -182,7 +195,7 @@ class NexusAccessibilityService : AccessibilityService() {
         }
 
         val activePkg = resolveActiveApplicationPackage()
-        if (activePkg != null && store.isPackageLocked(activePkg)) {
+        if (activePkg != null && store.isPackageEffectivelyBlocked(activePkg)) {
             return false to "Aplikasi aktif sedang dikunci dan tidak dapat dikendalikan"
         }
 

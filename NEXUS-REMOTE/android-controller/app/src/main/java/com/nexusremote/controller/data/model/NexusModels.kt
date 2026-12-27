@@ -92,9 +92,34 @@ data class GeofenceZone(
     val createdAt: String = ""
 )
 
+data class AppScheduleRule(
+    val id: String,
+    val name: String,
+    val startTime: String,
+    val endTime: String,
+    val days: List<Int> = listOf(0, 1, 2, 3, 4, 5, 6),
+    val packages: List<String> = emptyList(),
+    val enabled: Boolean = true
+)
+
+data class AppDailyLimitRule(
+    val packageName: String,
+    val dailyLimitMinutes: Int,
+    val enabled: Boolean = true
+)
+
+data class FocusModeState(
+    val active: Boolean = false,
+    val startedAt: String? = null,
+    val endsAt: String? = null,
+    val packages: List<String> = emptyList()
+)
+
 data class DeviceTelemetry(
     val id: String,
     val name: String,
+    val groupLabel: String? = null,
+    val avatarKey: String = "smartphone",
     val manufacturer: String,
     val model: String,
     val androidVersion: String,
@@ -146,7 +171,10 @@ data class DeviceTelemetry(
     val lastHeartbeatAt: String?,
     val reconnectRequestedAt: String? = null,
     val monitoringHistory: List<TelemetryHistoryPoint>,
-    val apps: List<InstalledApp>
+    val apps: List<InstalledApp>,
+    val appSchedules: List<AppScheduleRule> = emptyList(),
+    val appDailyLimits: List<AppDailyLimitRule> = emptyList(),
+    val focusMode: FocusModeState = FocusModeState()
 )
 
 data class PairingSession(
@@ -167,7 +195,11 @@ data class InviteSession(
     val deepLinkUrl: String,
     val clipboardPayload: String,
     val agentDownloadUrl: String,
-    val expiresAt: String
+    val expiresAt: String,
+    val usedCount: Int = 0,
+    val maxUses: Int = 1,
+    val status: String = "active",
+    val revoked: Boolean = false
 )
 
 data class ActiveSessionInfo(

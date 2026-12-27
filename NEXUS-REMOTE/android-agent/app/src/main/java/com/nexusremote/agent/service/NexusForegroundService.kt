@@ -531,6 +531,8 @@ class NexusForegroundService : Service() {
                         }
                     }
                 }
+                msg.optJSONArray("schedules")?.let { store.setAppSchedulesJson(it.toString()) }
+                msg.optJSONArray("dailyLimits")?.let { store.setAppDailyLimitsJson(it.toString()) }
 
                 val arr = msg.optJSONArray("lockedPackages") ?: return
                 val pendingSet = store.getPendingOfflineUnlocks()
@@ -553,6 +555,17 @@ class NexusForegroundService : Service() {
                 if (snap.latitude != null && snap.longitude != null) {
                     handleLocationSnapshot(snap, forceEmit = false)
                 }
+            }
+            "rules:sync" -> {
+                val schedArr = msg.optJSONArray("schedules") ?: JSONArray()
+                val limArr = msg.optJSONArray("dailyLimits") ?: JSONArray()
+                store.setAppSchedulesJson(schedArr.toString())
+                store.setAppDailyLimitsJson(limArr.toString())
+                recordActivityLog(
+                    title = "Jadwal Aplikasi Diperbarui",
+                    message = "${schedArr.length()} jadwal & ${limArr.length()} batas harian disinkronkan.",
+                    isAlert = false
+                )
             }
             "emergency_pin:sync" -> {
                 store.saveSyncedEmergencyPinHash(

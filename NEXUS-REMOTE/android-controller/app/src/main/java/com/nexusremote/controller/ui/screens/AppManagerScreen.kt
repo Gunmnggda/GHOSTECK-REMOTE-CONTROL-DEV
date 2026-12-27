@@ -32,10 +32,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Warning
@@ -48,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,12 +67,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nexusremote.controller.data.model.AppDailyLimitRule
 import com.nexusremote.controller.data.model.AppLockStatus
+import com.nexusremote.controller.data.model.AppScheduleRule
 import com.nexusremote.controller.data.model.AuditLogEntry
 import com.nexusremote.controller.data.model.DeviceTelemetry
 import com.nexusremote.controller.data.model.NexusIdText
 import com.nexusremote.controller.ui.theme.GlassCard
 import com.nexusremote.controller.ui.theme.NexusColors
+import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,7 +83,8 @@ fun AppManagerScreen(
     device: DeviceTelemetry?,
     auditLogs: List<AuditLogEntry>,
     onLockApps: (List<String>) -> Unit,
-    onUnlockApps: (List<String>) -> Unit
+    onUnlockApps: (List<String>) -> Unit,
+    onUpdateRules: (String, List<AppScheduleRule>, List<AppDailyLimitRule>) -> Unit = { _, _, _ -> }
 ) {
     if (device == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -87,6 +97,11 @@ fun AppManagerScreen(
     var filter by remember { mutableStateOf("all") }
     var selectedPackages by remember { mutableStateOf(setOf<String>()) }
     var showSecurityModesInfo by remember { mutableStateOf(false) }
+    var showRulesPanel by remember { mutableStateOf(false) }
+    var newSchedName by remember { mutableStateOf("Jam Tidur") }
+    var newSchedStart by remember { mutableStateOf("21:00") }
+    var newSchedEnd by remember { mutableStateOf("06:00") }
+    var newLimitMinutes by remember { mutableStateOf("60") }
 
     val confirmedLockedCount = device.apps.count { it.lockStatus == AppLockStatus.LOCKED_CONFIRMED }
     val pendingCount = device.apps.count { it.lockStatus == AppLockStatus.LOCK_PENDING }
@@ -211,6 +226,219 @@ fun AppManagerScreen(
                                 fontSize = 11.sp,
                                 color = NexusColors.TextMuted
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Feature #1: Jadwal Kunci Otomatis & Batas Waktu Harian (Screen Time)
+        item {
+            val rulesCount = device.appSchedules.size + device.appDailyLimits.size
+            GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.CyanAccent.copy(alpha = 0.7f)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showRulesPanel = !showRulesPanel },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = NexusColors.CyanAccent, modifier = Modifier.size(20.dp))
+                            Column {
+                                Text("Jadwal & Batas Waktu Aplikasi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                Text(
+                                    text = if (rulesCount == 0) "Belum ada aturan otomatis" else "${device.appSchedules.size} jadwal · ${device.appDailyLimits.size} batas harian",
+                                    fontSize = 11.sp,
+                                    color = NexusColors.TextMuted
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (showRulesPanel) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = NexusColors.TextMuted
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showRulesPanel) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "Pilih aplikasi dari daftar di bawah (centang) lalu tambahkan ke jadwal atau batas harian.",
+                                fontSize = 11.sp,
+                                color = NexusColors.TextMuted
+                            )
+
+                            // Existing schedules
+                            device.appSchedules.forEach { sched ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${sched.name} · ${sched.startTime}–${sched.endTime}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                                        Text("${sched.packages.size} aplikasi terkunci otomatis", fontSize = 10.sp, color = NexusColors.TextMuted)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = sched.enabled,
+                                            onCheckedChange = { enabled ->
+                                                val updated = device.appSchedules.map {
+                                                    if (it.id == sched.id) it.copy(enabled = enabled) else it
+                                                }
+                                                onUpdateRules(device.id, updated, device.appDailyLimits)
+                                            }
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val updated = device.appSchedules.filterNot { it.id == sched.id }
+                                                onUpdateRules(device.id, updated, device.appDailyLimits)
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = NexusColors.RoseAlert, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Add new schedule quick form
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Tambah Jadwal Kunci Otomatis", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = newSchedName,
+                                        onValueChange = { newSchedName = it.take(32) },
+                                        label = { Text("Nama", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1.3f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = newSchedStart,
+                                        onValueChange = { newSchedStart = it.take(5) },
+                                        label = { Text("Mulai", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(0.9f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = newSchedEnd,
+                                        onValueChange = { newSchedEnd = it.take(5) },
+                                        label = { Text("Selesai", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(0.9f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val pkgs = selectedPackages.toList().ifEmpty {
+                                            device.apps.filter { !it.isSystemCritical }.take(5).map { it.packageName }
+                                        }
+                                        val rule = AppScheduleRule(
+                                            id = UUID.randomUUID().toString(),
+                                            name = newSchedName.trim().ifBlank { "Jadwal Fokus" },
+                                            startTime = newSchedStart.trim(),
+                                            endTime = newSchedEnd.trim(),
+                                            days = listOf(0, 1, 2, 3, 4, 5, 6),
+                                            packages = pkgs,
+                                            enabled = true
+                                        )
+                                        onUpdateRules(device.id, device.appSchedules + rule, device.appDailyLimits)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.CyanAccent,
+                                        contentColor = NexusColors.CanvasDeep
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (selectedPackages.isNotEmpty()) "Simpan Jadwal (${selectedPackages.size} app terpilih)" else "Simpan Jadwal",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // Existing daily limits
+                            if (device.appDailyLimits.isNotEmpty()) {
+                                Text("Batas Waktu Harian Aktif", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                                device.appDailyLimits.forEach { limit ->
+                                    val appLabel = device.apps.find { it.packageName == limit.packageName }?.name ?: limit.packageName
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(appLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                                            Text("Maks ${limit.dailyLimitMinutes} menit / hari", fontSize = 10.sp, color = NexusColors.CyanAccent)
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val updated = device.appDailyLimits.filterNot { it.packageName == limit.packageName }
+                                                onUpdateRules(device.id, device.appSchedules, updated)
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = NexusColors.RoseAlert, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Add daily limit for selected apps
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = newLimitMinutes,
+                                    onValueChange = { newLimitMinutes = it.filter(Char::isDigit).take(3) },
+                                    label = { Text("Batas (mnt/hari)", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val mins = newLimitMinutes.toIntOrNull()?.coerceIn(5, 720) ?: 60
+                                        val targets = selectedPackages.toList()
+                                        if (targets.isNotEmpty()) {
+                                            val merged = device.appDailyLimits
+                                                .filterNot { targets.contains(it.packageName) } +
+                                                targets.map { AppDailyLimitRule(it, mins, true) }
+                                            onUpdateRules(device.id, device.appSchedules, merged)
+                                        }
+                                    },
+                                    enabled = selectedPackages.isNotEmpty(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Set Batas (${selectedPackages.size})", fontSize = 11.sp)
+                                }
+                            }
                         }
                     }
                 }

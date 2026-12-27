@@ -93,9 +93,35 @@ interface GeofenceZone {
   createdAt: string;
 }
 
+interface AppScheduleRule {
+  id: string;
+  name: string;
+  startTime: string; // HH:MM
+  endTime: string;   // HH:MM
+  days: number[];    // 0=Sun..6=Sat
+  packages: string[];
+  enabled: boolean;
+}
+
+interface AppDailyLimitRule {
+  packageName: string;
+  dailyLimitMinutes: number;
+  enabled: boolean;
+}
+
+interface FocusModeState {
+  active: boolean;
+  startedAt: string | null;
+  endsAt: string | null;
+  packages: string[];
+  previousDesiredLocked: string[];
+}
+
 interface StoredDevice {
   id: string;
   name: string;
+  groupLabel?: string | null;
+  avatarKey?: string | null;
   model: string;
   manufacturer: string;
   androidVersion: string;
@@ -154,6 +180,12 @@ interface StoredDevice {
   reconnectRequestedAt?: string | null;
   revoked: boolean;
   ownerUserId?: string | null;
+  appSchedules?: AppScheduleRule[];
+  appDailyLimits?: AppDailyLimitRule[];
+  focusMode?: FocusModeState | null;
+  lastLowBatteryAlertAt?: number | null;
+  lastGpsOffAlertAt?: number | null;
+  lastOfflineAlertAt?: number | null;
   apps: TargetAppInfo[];
 }
 
@@ -929,6 +961,8 @@ function sanitizeDeviceForClient(device: StoredDevice) {
   return {
     id: device.id,
     name: device.name,
+    groupLabel: device.groupLabel ?? null,
+    avatarKey: device.avatarKey ?? 'smartphone',
     model: device.model,
     manufacturer: device.manufacturer || '',
     ownerUserId: device.ownerUserId ?? null,
@@ -973,6 +1007,16 @@ function sanitizeDeviceForClient(device: StoredDevice) {
     location: device.location ?? null,
     locationHistory: Array.isArray(device.locationHistory) ? device.locationHistory : [],
     geofences: Array.isArray(device.geofences) ? device.geofences : [],
+    appSchedules: Array.isArray(device.appSchedules) ? device.appSchedules : [],
+    appDailyLimits: Array.isArray(device.appDailyLimits) ? device.appDailyLimits : [],
+    focusMode: device.focusMode?.active
+      ? {
+          active: true,
+          startedAt: device.focusMode.startedAt,
+          endsAt: device.focusMode.endsAt,
+          packages: Array.isArray(device.focusMode.packages) ? device.focusMode.packages : [],
+        }
+      : { active: false, startedAt: null, endsAt: null, packages: [] },
     appLockerActive: Boolean(
       device.appLockerActive ?? (device.isDeviceOwner || device.hasAccessibilityPermission)
     ),
@@ -1086,7 +1130,7 @@ function applyLocationAndEvaluateGeofences(
           target: fence.name,
           status: 'success',
           details: `${device.name} ${eventType === 'ENTER' ? 'memasuki' : 'keluar dari'} zona "${fence.name}" (jarak ${Math.round(dist)} m)`,
-        });
+        }, device.ownerUserId);
       }
     }
   }
@@ -2603,6 +2647,14 @@ async function startServer(): Promise<void> {
     const clipboardPayload = `NEXUS_INVITE|v1|${serverUrl}|${invite.code}`;
     const manifest = await fetchLatestAppReleaseManifest().catch(() => null);
     const agentDownloadUrl = manifest?.agentUrl || `https://github.com/${DEFAULT_GITHUB_REPO}/releases/latest`;
+    const nowMs = Date.now();
+    const status: 'active' | 'used' | 'expired' | 'revoked' = invite.revoked
+      ? 'revoked'
+      : Date.parse(invite.expiresAt) <= nowMs
+      ? 'expired'
+      : invite.usedCount >= invite.maxUses
+      ? 'used'
+      : 'active';
     return {
       code: invite.code,
       ownerName: invite.ownerName,
@@ -2611,6 +2663,7 @@ async function startServer(): Promise<void> {
       maxUses: invite.maxUses,
       usedCount: invite.usedCount,
       revoked: invite.revoked,
+      status,
       serverUrl,
       joinUrl,
       deepLinkUrl,
@@ -2672,15 +2725,17 @@ async function startServer(): Promise<void> {
 
   app.get('/api/invites/mine', requireControllerAuth, async (req, res) => {
     const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
+    const includeHistory = req.query.includeHistory === '1' || req.query.includeHistory === 'true';
     const now = Date.now();
     const list = (store.invites || []).filter((inv) => {
+      if (session?.userRole === 'member' && inv.ownerUserId !== session.userId) return false;
+      if (includeHistory) return true;
       if (inv.revoked) return false;
       if (Date.parse(inv.expiresAt) <= now) return false;
       if (inv.usedCount >= inv.maxUses) return false;
-      if (session?.userRole === 'member') return inv.ownerUserId === session.userId;
       return true;
     });
-    const out = await Promise.all(list.slice(0, 20).map((inv) => buildInvitePayload(req, inv)));
+    const out = await Promise.all(list.slice(0, includeHistory ? 30 : 20).map((inv) => buildInvitePayload(req, inv)));
     res.json({ invites: out });
   });
 
@@ -3432,6 +3487,312 @@ async function startServer(): Promise<void> {
     const clientDev = sanitizeDeviceForClient(device);
     broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
     res.json({ ok: true, geofences: device.geofences, device: clientDev });
+  });
+
+  // ── Feature #6: Device Profile Customization (Name, Group, Avatar) ──
+  app.patch('/api/devices/:id/profile', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const prevName = device.name;
+    if (typeof req.body?.name === 'string') {
+      const cleaned = req.body.name.trim().slice(0, 48);
+      if (cleaned.length >= 2) device.name = cleaned;
+    }
+    if (req.body?.groupLabel === null || req.body?.groupLabel === '') {
+      device.groupLabel = null;
+    } else if (typeof req.body?.groupLabel === 'string') {
+      device.groupLabel = req.body.groupLabel.trim().slice(0, 24) || null;
+    }
+    const allowedAvatars = new Set(['smartphone', 'tablet', 'child', 'work', 'store', 'home', 'shield', 'star']);
+    if (typeof req.body?.avatarKey === 'string' && allowedAvatars.has(req.body.avatarKey)) {
+      device.avatarKey = req.body.avatarKey;
+    }
+    saveStore(store);
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'DEVICE_RENAMED',
+      target: device.name,
+      status: 'success',
+      details: `Profil perangkat diperbarui (${prevName} → ${device.name}${device.groupLabel ? `, Grup: ${device.groupLabel}` : ''})`,
+    }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({ device: clientDev });
+  });
+
+  // ── Feature #1: App Schedules & Daily Screen-Time Limits ──
+  app.get('/api/devices/:id/rules', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    res.json({
+      schedules: Array.isArray(device.appSchedules) ? device.appSchedules : [],
+      dailyLimits: Array.isArray(device.appDailyLimits) ? device.appDailyLimits : [],
+    });
+  });
+
+  app.put('/api/devices/:id/rules', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const hhmm = /^([01]\d|2[0-3]):([0-5]\d)$/;
+    if (Array.isArray(req.body?.schedules)) {
+      device.appSchedules = req.body.schedules.slice(0, 20).map((raw: Record<string, unknown>) => {
+        const startTime = typeof raw?.startTime === 'string' && hhmm.test(raw.startTime) ? raw.startTime : '21:00';
+        const endTime = typeof raw?.endTime === 'string' && hhmm.test(raw.endTime) ? raw.endTime : '06:00';
+        const days = Array.isArray(raw?.days)
+          ? raw.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+          : [0, 1, 2, 3, 4, 5, 6];
+        const packages = Array.isArray(raw?.packages)
+          ? raw.packages.map((p) => String(p).trim()).filter((p) => p.length > 0 && !SYSTEM_CRITICAL_PACKAGES.has(p)).slice(0, 80)
+          : [];
+        return {
+          id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 48) : crypto.randomUUID(),
+          name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : 'Jadwal Fokus',
+          startTime,
+          endTime,
+          days: days.length > 0 ? Array.from(new Set(days)) : [0, 1, 2, 3, 4, 5, 6],
+          packages,
+          enabled: raw?.enabled !== false,
+        };
+      });
+    }
+    if (Array.isArray(req.body?.dailyLimits)) {
+      device.appDailyLimits = req.body.dailyLimits.slice(0, 50).map((raw: Record<string, unknown>) => {
+        const packageName = typeof raw?.packageName === 'string' ? raw.packageName.trim().slice(0, 120) : '';
+        const minutesRaw = Number(raw?.dailyLimitMinutes);
+        const dailyLimitMinutes = Number.isFinite(minutesRaw) ? Math.min(Math.max(Math.round(minutesRaw), 5), 720) : 60;
+        return {
+          packageName,
+          dailyLimitMinutes,
+          enabled: raw?.enabled !== false,
+        };
+      }).filter((r: AppDailyLimitRule) => r.packageName.length > 0 && !SYSTEM_CRITICAL_PACKAGES.has(r.packageName));
+    }
+    saveStore(store);
+    sendToAgent(device.id, {
+      type: 'rules:sync',
+      schedules: device.appSchedules || [],
+      dailyLimits: device.appDailyLimits || [],
+    });
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'APP_RULES_UPDATED',
+      target: `${(device.appSchedules || []).length} jadwal, ${(device.appDailyLimits || []).length} batas`,
+      status: 'success',
+      details: `Jadwal & batas waktu aplikasi pada ${device.name} diperbarui`,
+    }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({
+      schedules: device.appSchedules || [],
+      dailyLimits: device.appDailyLimits || [],
+      device: clientDev,
+    });
+  });
+
+  // ── Feature #4: 1-Click Focus / Emergency Lock Mode ──
+  const entertainmentKeywords = [
+    'youtube', 'tiktok', 'musically', 'instagram', 'facebook', 'twitter', 'x.android',
+    'snapchat', 'twitch', 'netflix', 'spotify', 'reddit', 'discord', 'game', 'games',
+    'pubg', 'freefire', 'mobilelegends', 'legends', 'roblox', 'minecraft', 'genshin',
+    'shopee', 'tokopedia', 'lazada', 'telegram', 'pinterest', 'bilibili', 'snackvideo',
+  ];
+  const essentialSkipKeywords = [
+    'dialer', 'phone', 'telecom', 'messaging', 'mms', 'sms', 'contacts', 'settings',
+    'nexusremote', 'camera', 'clock', 'deskclock', 'emergency', 'launcher', 'systemui',
+  ];
+
+  const disableFocusModeForDevice = (
+    device: StoredDevice,
+    actorType: 'controller' | 'system',
+    actorLabel: string,
+    reason: string
+  ) => {
+    const fm = device.focusMode;
+    if (!fm?.active) return;
+    const restoreSet = new Set(fm.previousDesiredLocked || []);
+    const toUnlock = (fm.packages || []).filter((pkg) => !restoreSet.has(pkg));
+    if (toUnlock.length > 0) {
+      for (const appItem of device.apps) {
+        if (toUnlock.includes(appItem.packageName)) {
+          appItem.desiredLocked = false;
+          appItem.locked = false;
+          appItem.lockStatus = 'UNLOCKED';
+          appItem.lockMode = 'NONE';
+          appItem.lockError = null;
+          appItem.lockedAt = null;
+        }
+      }
+      sendToAgent(device.id, {
+        type: 'command:dispatch',
+        action: 'UNLOCK_APPS',
+        packages: toUnlock,
+        requestedBy: actorLabel,
+        timestamp: Date.now(),
+      });
+    }
+    device.focusMode = {
+      active: false,
+      startedAt: null,
+      endsAt: null,
+      packages: [],
+      previousDesiredLocked: [],
+    };
+    saveStore(store);
+    appendAudit({
+      actorType,
+      actorLabel,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'FOCUS_MODE_OFF',
+      target: `${toUnlock.length} aplikasi`,
+      status: 'success',
+      details: `${reason} pada ${device.name}`,
+    }, device.ownerUserId);
+    broadcastToControllers({
+      type: 'device:updated',
+      device: sanitizeDeviceForClient(device),
+    }, device.ownerUserId);
+  };
+
+  app.post('/api/devices/:id/focus-mode', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const active = req.body?.active === true;
+    if (!active) {
+      disableFocusModeForDevice(device, 'controller', session.label, 'Mode Fokus dimatikan manual');
+      res.json({ ok: true, device: sanitizeDeviceForClient(device) });
+      return;
+    }
+
+    const durationMinutes = Number(req.body?.durationMinutes || 0);
+    const validDuration = Number.isFinite(durationMinutes) && durationMinutes > 0
+      ? Math.min(Math.round(durationMinutes), 1440)
+      : 0;
+    const prevLocked = device.apps
+      .filter((a) => a.desiredLocked || a.locked || a.lockStatus === 'LOCKED_CONFIRMED')
+      .map((a) => a.packageName);
+
+    let targetPackages: string[] = Array.isArray(req.body?.packages)
+      ? req.body.packages.map((p: unknown) => String(p).trim()).filter((p: string) => p.length > 0)
+      : [];
+    if (targetPackages.length === 0) {
+      targetPackages = device.apps
+        .filter((a) => {
+          if (a.isSystemCritical || SYSTEM_CRITICAL_PACKAGES.has(a.packageName)) return false;
+          const lower = `${a.packageName} ${a.name} ${a.category}`.toLowerCase();
+          if (essentialSkipKeywords.some((k) => lower.includes(k))) return false;
+          return entertainmentKeywords.some((k) => lower.includes(k)) ||
+            lower.includes('sosial') || lower.includes('social') || lower.includes('hiburan') || lower.includes('video') || lower.includes('game');
+        })
+        .map((a) => a.packageName);
+      // Fallback if no entertainment keyword matched: lock all non-essential non-system apps except phone/sms/settings
+      if (targetPackages.length === 0) {
+        targetPackages = device.apps
+          .filter((a) => {
+            if (a.isSystemCritical || SYSTEM_CRITICAL_PACKAGES.has(a.packageName)) return false;
+            const lower = `${a.packageName} ${a.name}`.toLowerCase();
+            return !essentialSkipKeywords.some((k) => lower.includes(k));
+          })
+          .map((a) => a.packageName);
+      }
+    }
+    targetPackages = Array.from(new Set(targetPackages.filter((p) => !SYSTEM_CRITICAL_PACKAGES.has(p))));
+    if (targetPackages.length === 0) {
+      res.status(400).json({ error: 'Tidak ada aplikasi hiburan yang dapat dikunci di perangkat ini' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const endsAt = validDuration > 0 ? new Date(nowMs + validDuration * 60_000).toISOString() : null;
+
+    for (const appItem of device.apps) {
+      if (targetPackages.includes(appItem.packageName)) {
+        appItem.desiredLocked = true;
+        if (appItem.lockStatus !== 'LOCKED_CONFIRMED') {
+          appItem.lockStatus = 'LOCK_PENDING';
+        }
+        appItem.lockedAt = nowIso;
+        appItem.lockedBy = session.label;
+      }
+    }
+    device.focusMode = {
+      active: true,
+      startedAt: nowIso,
+      endsAt,
+      packages: targetPackages,
+      previousDesiredLocked: device.focusMode?.active ? device.focusMode.previousDesiredLocked : prevLocked,
+    };
+    saveStore(store);
+
+    sendToAgent(device.id, {
+      type: 'command:dispatch',
+      action: 'LOCK_APPS',
+      packages: targetPackages,
+      requestedBy: session.label,
+      timestamp: nowMs,
+    });
+    const durLabel = validDuration > 0 ? `${validDuration} menit` : 'sampai dibuka kembali';
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'FOCUS_MODE_ON',
+      target: `${targetPackages.length} aplikasi`,
+      status: 'success',
+      details: `Mode Fokus aktif pada ${device.name} (${targetPackages.length} aplikasi terkunci, ${durLabel})`,
+    }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    broadcastToControllers({
+      type: 'device:alert',
+      deviceId: device.id,
+      deviceName: device.name,
+      alertType: 'FOCUS_MODE_ON',
+      title: 'Mode Fokus Aktif',
+      message: `${device.name}: ${targetPackages.length} aplikasi hiburan dikunci (${durLabel})`,
+      timestamp: nowIso,
+    }, device.ownerUserId);
+    res.json({ ok: true, device: clientDev });
   });
 
   app.post('/api/agent/heartbeat', requireAgentAuth, (req, res) => {
@@ -4481,6 +4842,7 @@ async function startServer(): Promise<void> {
         device.lastHeartbeatAt = nowConnectedIso;
         device.networkAvailable = true;
         device.reconnectRequestedAt = null;
+        device.lastOfflineAlertAt = null;
         saveStore(store);
 
         // Send authoritative desired lock state and emergency PIN verifier to agent immediately on connect
@@ -4492,6 +4854,9 @@ async function startServer(): Promise<void> {
             .filter((a) => !a.isSystemCritical && (a.desiredLocked || a.lockStatus === 'LOCKED_CONFIRMED' || a.lockStatus === 'LOCK_PENDING'))
             .map((a) => a.packageName),
           geofences: Array.isArray(device.geofences) ? device.geofences : [],
+          schedules: Array.isArray(device.appSchedules) ? device.appSchedules : [],
+          dailyLimits: Array.isArray(device.appDailyLimits) ? device.appDailyLimits : [],
+          focusMode: device.focusMode ?? null,
           emergencyPinSalt: device.emergencyPinSalt,
           emergencyPinHash: device.emergencyPinHash,
           emergencyPinPbkdf2Salt: device.emergencyPinPbkdf2Salt ?? null,
@@ -4518,6 +4883,7 @@ async function startServer(): Promise<void> {
 
             if (msg?.type === 'device:telemetry') {
               const prevAccess = device.hasAccessibilityPermission;
+              const prevGpsEnabled = Boolean(device.gpsEnabled);
               if (typeof msg.manufacturer === 'string') device.manufacturer = msg.manufacturer.slice(0, 64);
               if (typeof msg.sdkVersion === 'number') device.sdkVersion = msg.sdkVersion;
               if (typeof msg.uptimeMs === 'number') device.uptimeMs = msg.uptimeMs;
@@ -4591,7 +4957,75 @@ async function startServer(): Promise<void> {
                     target: `${downgraded} app(s)`,
                     status: 'denied',
                     details: `Izin Aksesibilitas dicabut di ${device.name}; ${downgraded} penguncian berstatus Gagal`,
-                  });
+                  }, device.ownerUserId);
+                }
+                broadcastToControllers({
+                  type: 'device:alert',
+                  deviceId: device.id,
+                  deviceName: device.name,
+                  alertType: 'ACCESSIBILITY_REVOKED',
+                  title: 'Izin Aksesibilitas Mati',
+                  message: `Izin Aksesibilitas dinonaktifkan pada ${device.name}. Penguncian aplikasi sementara tidak aktif.`,
+                  timestamp: nowFrameIso,
+                }, device.ownerUserId);
+              }
+
+              // Feature #5: Smart Low Battery alert (<=15%, not charging, 60-min cooldown)
+              const nowAlertMs = Date.now();
+              if (device.isCharging || device.batteryLevel >= 22) {
+                device.lastLowBatteryAlertAt = null;
+              } else if (device.batteryLevel > 0 && device.batteryLevel <= 15 && !device.isCharging) {
+                const lastLow = device.lastLowBatteryAlertAt || 0;
+                if (nowAlertMs - lastLow > 60 * 60_000) {
+                  device.lastLowBatteryAlertAt = nowAlertMs;
+                  broadcastToControllers({
+                    type: 'device:alert',
+                    deviceId: device.id,
+                    deviceName: device.name,
+                    alertType: 'LOW_BATTERY',
+                    title: 'Baterai Perangkat Lemah',
+                    message: `Baterai ${device.name} tinggal ${device.batteryLevel}% dan sedang tidak diisi daya.`,
+                    timestamp: nowFrameIso,
+                  }, device.ownerUserId);
+                  appendAudit({
+                    actorType: 'agent',
+                    actorLabel: device.name,
+                    deviceId: device.id,
+                    deviceName: device.name,
+                    action: 'LOW_BATTERY_ALERT',
+                    target: `${device.batteryLevel}%`,
+                    status: 'denied',
+                    details: `Baterai ${device.name} tersisa ${device.batteryLevel}%`,
+                  }, device.ownerUserId);
+                }
+              }
+
+              // Feature #5: Smart GPS Disabled alert (15-min cooldown)
+              if (device.gpsEnabled) {
+                device.lastGpsOffAlertAt = null;
+              } else if (prevGpsEnabled && device.gpsEnabled === false) {
+                const lastGps = device.lastGpsOffAlertAt || 0;
+                if (nowAlertMs - lastGps > 15 * 60_000) {
+                  device.lastGpsOffAlertAt = nowAlertMs;
+                  broadcastToControllers({
+                    type: 'device:alert',
+                    deviceId: device.id,
+                    deviceName: device.name,
+                    alertType: 'GPS_DISABLED',
+                    title: 'GPS Dimatikan',
+                    message: `Layanan lokasi (GPS) pada ${device.name} baru saja dimatikan.`,
+                    timestamp: nowFrameIso,
+                  }, device.ownerUserId);
+                  appendAudit({
+                    actorType: 'agent',
+                    actorLabel: device.name,
+                    deviceId: device.id,
+                    deviceName: device.name,
+                    action: 'GPS_DISABLED_ALERT',
+                    target: device.name,
+                    status: 'denied',
+                    details: `GPS dimatikan pada ${device.name}`,
+                  }, device.ownerUserId);
                 }
               }
 
@@ -4686,7 +5120,7 @@ async function startServer(): Promise<void> {
                     target: fence.name,
                     status: 'success',
                     details: `${device.name} ${eventType === 'ENTER' ? 'memasuki' : 'keluar dari'} zona "${fence.name}" (jarak ${distMeters} m)`,
-                  });
+                  }, device.ownerUserId);
                   broadcastToControllers({
                     type: 'device:updated',
                     device: sanitizeDeviceForClient(device),
@@ -5248,6 +5682,34 @@ async function startServer(): Promise<void> {
         stopLiveSession(liveId, 'Batas waktu sesi Live Screen habis', 'system', 'NEXUS System');
       } else if (live.status === 'WAITING_APPROVAL' && now - live.createdAt > 15 * 60_000) {
         stopLiveSession(liveId, 'Permintaan Live Screen tidak ditanggapi (15 menit)', 'system', 'NEXUS System');
+      }
+    }
+
+    // Auto-expire Focus Mode & detect extended offline devices (> 5 minutes)
+    for (const dev of store.devices) {
+      if (dev.revoked) continue;
+      if (dev.focusMode?.active && dev.focusMode.endsAt) {
+        const endMs = Date.parse(dev.focusMode.endsAt);
+        if (Number.isFinite(endMs) && now >= endMs) {
+          disableFocusModeForDevice(dev, 'system', 'NEXUS Timer', 'Durasi Mode Fokus selesai');
+        }
+      }
+      if (!agentSockets.has(dev.id)) {
+        const lastSeenMs = Date.parse(dev.lastHeartbeatAt || dev.lastSeenAt || '');
+        const lastAlertMs = dev.lastOfflineAlertAt || 0;
+        if (Number.isFinite(lastSeenMs) && now - lastSeenMs > 5 * 60_000 && now - lastAlertMs > 30 * 60_000) {
+          dev.lastOfflineAlertAt = now;
+          saveStore(store);
+          broadcastToControllers({
+            type: 'device:alert',
+            deviceId: dev.id,
+            deviceName: dev.name,
+            alertType: 'DEVICE_OFFLINE',
+            title: 'Perangkat Offline',
+            message: `${dev.name} sudah terputus lebih dari 5 menit.`,
+            timestamp: new Date(now).toISOString(),
+          }, dev.ownerUserId);
+        }
       }
     }
   }, 30_000).unref();

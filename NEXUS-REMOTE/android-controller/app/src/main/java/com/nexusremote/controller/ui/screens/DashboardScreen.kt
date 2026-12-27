@@ -43,9 +43,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
@@ -106,7 +108,8 @@ fun DashboardScreen(
     onNavigate: (String) -> Unit,
     onRequestAddDevice: () -> Unit,
     onOpenUpdateOverlay: () -> Unit,
-    onReconnectDevice: (String) -> Unit = {}
+    onReconnectDevice: (String) -> Unit = {},
+    onSetFocusMode: (String, Boolean, Int) -> Unit = { _, _, _ -> }
 ) {
     val cfg = LocalGlassConfig.current
     val onlineCount = devices.count { it.online }
@@ -332,6 +335,85 @@ fun DashboardScreen(
         }
 
         if (activePanel == "overview") {
+            // Feature #4: 1-Click Focus / Emergency Lock Mode
+            if (selectedDevice != null) {
+                item {
+                    val fm = selectedDevice.focusMode
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accent = if (fm.active) NexusColors.AmberWarn else cfg.backgroundStyle.primaryGlow
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (fm.active) Icons.Rounded.Lock else Icons.Rounded.Timer,
+                                    contentDescription = null,
+                                    tint = if (fm.active) NexusColors.AmberWarn else NexusColors.CyanAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (fm.active) "Mode Fokus Aktif — ${selectedDevice.name}" else "Mode Fokus 1 Klik",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = if (fm.active) {
+                                            "${fm.packages.size} aplikasi hiburan dikunci" + (if (!fm.endsAt.isNullOrBlank()) " · Berakhir otomatis" else " · Sampai dimatikan")
+                                        } else {
+                                            "Kunci instan aplikasi hiburan pada ${selectedDevice.name} (Telepon & SMS tetap aktif)."
+                                        },
+                                        fontSize = 11.sp,
+                                        color = if (fm.active) NexusColors.AmberWarn else NexusColors.TextMuted
+                                    )
+                                }
+                            }
+                            if (fm.active) {
+                                Button(
+                                    onClick = { onSetFocusMode(selectedDevice.id, false, 0) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.AmberWarn,
+                                        contentColor = NexusColors.CanvasDeep
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Matikan Mode Fokus", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            } else {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(15 to "15 mnt", 60 to "1 Jam", 180 to "3 Jam", 0 to "Manual").forEach { (mins, lbl) ->
+                                        OutlinedButton(
+                                            onClick = { onSetFocusMode(selectedDevice.id, true, mins) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Hero Greeting & Status Koneksi
             item {
                 val isManga = cfg.backgroundStyle.isMangaPaper

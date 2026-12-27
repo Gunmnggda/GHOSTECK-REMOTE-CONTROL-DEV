@@ -189,6 +189,107 @@ class AgentSecureStore(context: Context) {
 
     fun isPackageLocked(packageName: String): Boolean = getLockedPackages().contains(packageName)
 
+    fun setAppSchedulesJson(rawJson: String) {
+        prefs.edit().putString("app_schedules_json", rawJson).apply()
+    }
+
+    fun getAppSchedulesJson(): String = prefs.getString("app_schedules_json", "[]") ?: "[]"
+
+    fun setAppDailyLimitsJson(rawJson: String) {
+        prefs.edit().putString("app_daily_limits_json", rawJson).apply()
+    }
+
+    fun getAppDailyLimitsJson(): String = prefs.getString("app_daily_limits_json", "[]") ?: "[]"
+
+    private fun todayDateKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        return "%04d-%02d-%02d".format(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    fun addUsageMillis(packageName: String, deltaMs: Long) {
+        if (packageName.isBlank() || deltaMs <= 0L) return
+        val today = todayDateKey()
+        val storedDate = prefs.getString("usage_date_key", null)
+        val raw = if (storedDate == today) prefs.getString("usage_ms_map", "{}") ?: "{}" else "{}"
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        val prev = obj.optLong(packageName, 0L)
+        obj.put(packageName, prev + deltaMs.coerceAtMost(60_000L))
+        prefs.edit()
+            .putString("usage_date_key", today)
+            .putString("usage_ms_map", obj.toString())
+            .apply()
+    }
+
+    fun getTodayUsageMinutes(packageName: String): Int {
+        val today = todayDateKey()
+        if (prefs.getString("usage_date_key", null) != today) return 0
+        val raw = prefs.getString("usage_ms_map", "{}") ?: "{}"
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return 0
+        return (obj.optLong(packageName, 0L) / 60_000L).toInt()
+    }
+
+    fun isPackageBlockedByRule(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        // Check active time schedules (supports overnight windows like 21:00–06:00)
+        val schedRaw = getAppSchedulesJson()
+        val schedArr = runCatching { JSONArray(schedRaw) }.getOrNull()
+        if (schedArr != null && schedArr.length() > 0) {
+            val cal = java.util.Calendar.getInstance()
+            val todayDow = cal.get(java.util.Calendar.DAY_OF_WEEK) - 1 // 0=Sun..6=Sat
+            val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+            for (i in 0 until schedArr.length()) {
+                val s = schedArr.optJSONObject(i) ?: continue
+                if (!s.optBoolean("enabled", true)) continue
+                val pkgs = s.optJSONArray("packages") ?: continue
+                var containsPkg = false
+                for (j in 0 until pkgs.length()) {
+                    if (pkgs.optString(j) == packageName) { containsPkg = true; break }
+                }
+                if (!containsPkg) continue
+                val days = s.optJSONArray("days")
+                if (days != null && days.length() > 0) {
+                    var dayMatch = false
+                    for (j in 0 until days.length()) {
+                        if (days.optInt(j, -1) == todayDow) { dayMatch = true; break }
+                    }
+                    if (!dayMatch) continue
+                }
+                val startParts = s.optString("startTime", "21:00").split(":")
+                val endParts = s.optString("endTime", "06:00").split(":")
+                val startMin = (startParts.getOrNull(0)?.toIntOrNull() ?: 21) * 60 + (startParts.getOrNull(1)?.toIntOrNull() ?: 0)
+                val endMin = (endParts.getOrNull(0)?.toIntOrNull() ?: 6) * 60 + (endParts.getOrNull(1)?.toIntOrNull() ?: 0)
+                val inside = if (startMin <= endMin) {
+                    nowMin in startMin until endMin
+                } else {
+                    nowMin >= startMin || nowMin < endMin
+                }
+                if (inside) return true
+            }
+        }
+        // Check daily screen-time limits
+        val limitRaw = getAppDailyLimitsJson()
+        val limitArr = runCatching { JSONArray(limitRaw) }.getOrNull()
+        if (limitArr != null && limitArr.length() > 0) {
+            val usedMin = getTodayUsageMinutes(packageName)
+            for (i in 0 until limitArr.length()) {
+                val l = limitArr.optJSONObject(i) ?: continue
+                if (!l.optBoolean("enabled", true)) continue
+                if (l.optString("packageName") == packageName) {
+                    val maxMin = l.optInt("dailyLimitMinutes", 60)
+                    if (maxMin > 0 && usedMin >= maxMin) return true
+                }
+            }
+        }
+        return false
+    }
+
+    fun isPackageEffectivelyBlocked(packageName: String): Boolean =
+        isPackageLocked(packageName) || isPackageBlockedByRule(packageName)
+
     fun setLockedPackages(packages: Set<String>) {
         val arr = JSONArray(packages.toList())
         prefs.edit()
@@ -319,6 +420,10 @@ class AgentSecureStore(context: Context) {
             .remove("offline_audit")
             .remove("synced_geofences_json")
             .remove("geofence_status_map")
+            .remove("app_schedules_json")
+            .remove("app_daily_limits_json")
+            .remove("usage_date_key")
+            .remove("usage_ms_map")
             .remove("last_location_json")
             .remove("last_lock_sync_at")
             .remove("last_enforcement_mode")
