@@ -8,6 +8,7 @@ import com.nexusremote.controller.data.model.DeviceLocationInfo
 import com.nexusremote.controller.data.model.DeviceTelemetry
 import com.nexusremote.controller.data.model.GeofenceZone
 import com.nexusremote.controller.data.model.InstalledApp
+import com.nexusremote.controller.data.model.InviteSession
 import com.nexusremote.controller.data.model.LocationHistoryPoint
 import com.nexusremote.controller.data.model.NexusIdText
 import com.nexusremote.controller.data.model.PairingSession
@@ -124,6 +125,32 @@ class NexusRestClient(rawBaseUrl: String) {
         { it.header("Authorization", "Bearer $token").post("{}".toRequestBody(jsonMediaType)) }
     ) { json ->
         parsePairing(json.getJSONObject("pairing"))
+    }
+
+    suspend fun createInvite(
+        token: String,
+        expiresInHours: Int = 24,
+        maxUses: Int = 1
+    ): Result<InviteSession> {
+        val body = JSONObject()
+            .put("expiresInHours", expiresInHours)
+            .put("maxUses", maxUses)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/invites/create",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json ->
+            InviteSession(
+                code = json.optString("code"),
+                ownerName = json.optString("ownerName", "NEXUS REMOTE"),
+                joinUrl = json.optString("joinUrl"),
+                deepLinkUrl = json.optString("deepLinkUrl"),
+                clipboardPayload = json.optString("clipboardPayload"),
+                agentDownloadUrl = json.optString("agentDownloadUrl"),
+                expiresAt = json.optString("expiresAt")
+            )
+        }
     }
 
     suspend fun approvePairing(token: String, pairingId: String): Result<DeviceTelemetry?> {

@@ -18,6 +18,7 @@ import com.nexusremote.controller.data.model.ActiveSessionInfo
 import com.nexusremote.controller.data.model.AuditLogEntry
 import com.nexusremote.controller.data.model.CommandFeedback
 import com.nexusremote.controller.data.model.DeviceTelemetry
+import com.nexusremote.controller.data.model.InviteSession
 import com.nexusremote.controller.data.model.LiveSessionState
 import com.nexusremote.controller.data.model.NexusIdText
 import com.nexusremote.controller.data.model.PairingSession
@@ -89,6 +90,12 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _activePairing = MutableStateFlow<PairingSession?>(null)
     val activePairing: StateFlow<PairingSession?> = _activePairing
+
+    private val _activeInvite = MutableStateFlow<InviteSession?>(null)
+    val activeInvite: StateFlow<InviteSession?> = _activeInvite
+
+    private val _inviteLoading = MutableStateFlow(false)
+    val inviteLoading: StateFlow<Boolean> = _inviteLoading
 
     private val _pendingPairings = MutableStateFlow<List<PairingSession>>(emptyList())
     val pendingPairings: StateFlow<List<PairingSession>> = _pendingPairings
@@ -775,6 +782,21 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
             restClient.createPairing(t)
                 .onSuccess { _activePairing.value = it }
                 .onFailure { _statusMessage.value = it.message }
+        }
+    }
+
+    fun generateInvite(onReady: ((InviteSession) -> Unit)? = null) {
+        val t = _token.value ?: return
+        if (_inviteLoading.value) return
+        viewModelScope.launch {
+            _inviteLoading.value = true
+            restClient.createInvite(t)
+                .onSuccess {
+                    _activeInvite.value = it
+                    onReady?.invoke(it)
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal membuat tautan undangan" }
+            _inviteLoading.value = false
         }
     }
 

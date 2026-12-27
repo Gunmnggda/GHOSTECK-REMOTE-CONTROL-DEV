@@ -5,6 +5,7 @@ import {
   Download,
   FolderCode,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Palette,
@@ -23,6 +24,8 @@ import { ProjectBlueprintView } from './components/ProjectBlueprintView';
 import { ThemeBackdrop } from './components/ThemeBackdrop';
 import { ThemeSettingsView } from './components/ThemeSettingsView';
 import { EyeIntroOverlay } from './components/EyeIntroOverlay';
+import { InviteJoinPage } from './components/InviteJoinPage';
+import { InviteShareModal } from './components/InviteShareModal';
 import {
   LiquidGlassMobileDock,
   LiquidGlassSidebarNav,
@@ -53,6 +56,7 @@ function AppShell() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
 
   const [devices, setDevices] = useState<DeviceTelemetry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -464,6 +468,15 @@ function AppShell() {
           <div className="flex items-center gap-2 shrink-0 text-[11px] sm:text-xs whitespace-nowrap">
             <button
               type="button"
+              onClick={() => setInviteModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-cyan-400/18 border border-cyan-300/35 text-cyan-100 hover:bg-cyan-400/28 transition cursor-pointer whitespace-nowrap"
+              title="Buat Tautan Undangan Otomatis"
+            >
+              <Link2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline sm:inline">Undang HP</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('theme')}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full glass-interactive text-white cursor-pointer whitespace-nowrap"
               title="Ubah Tema & Transparansi Liquid Glass"
@@ -647,11 +660,22 @@ function AppShell() {
         activeId={activeTab}
         onSelect={(id) => setActiveTab(id as ActiveTab)}
       />
+      {inviteModalOpen && token && (
+        <InviteShareModal token={token} onClose={() => setInviteModalOpen(false)} />
+      )}
     </div>
   );
 }
 
 export default function App() {
+  const isJoinRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.replace(/\/+$/, '') === '/join';
+
+  if (isJoinRoute) {
+    return <InviteJoinPage />;
+  }
+
   return (
     <GlassThemeProvider>
       <svg className="hidden" aria-hidden="true" width="0" height="0">

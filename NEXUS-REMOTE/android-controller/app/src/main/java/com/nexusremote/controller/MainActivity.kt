@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
                 val selectedId by viewModel.selectedDeviceId.collectAsState()
                 val wsConnected by viewModel.wsConnected.collectAsState()
                 val activePairing by viewModel.activePairing.collectAsState()
+                val activeInvite by viewModel.activeInvite.collectAsState()
+                val inviteLoading by viewModel.inviteLoading.collectAsState()
                 val pendingPairings by viewModel.pendingPairings.collectAsState()
                 val auditLogs by viewModel.auditLogs.collectAsState()
                 val statusMsg by viewModel.statusMessage.collectAsState()
@@ -312,8 +314,11 @@ class MainActivity : ComponentActivity() {
                                         activePairing = activePairing,
                                         pendingPairings = pendingPairings,
                                         reconnectingDeviceId = reconnectingDeviceId,
+                                        activeInvite = activeInvite,
+                                        inviteLoading = inviteLoading,
                                         onSelectDevice = viewModel::selectDevice,
                                         onGeneratePairing = viewModel::generatePairing,
+                                        onGenerateInvite = { onReady -> viewModel.generateInvite(onReady) },
                                         onApprovePairing = viewModel::approvePairing,
                                         onRejectPairing = viewModel::rejectPairing,
                                         onRevokeDevice = viewModel::revokeDevice,

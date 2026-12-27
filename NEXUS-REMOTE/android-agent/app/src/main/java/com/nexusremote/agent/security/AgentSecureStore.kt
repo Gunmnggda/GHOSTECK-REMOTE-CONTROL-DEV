@@ -39,6 +39,11 @@ class AgentSecureStore(context: Context) {
         get() = prefs.getString("server_base_url", null)
         set(value) = prefs.edit().putString("server_base_url", value).apply()
 
+    // Intentionally NOT cleared inside clearPairingState() so a revoked device won't auto-reclaim the same invite
+    var lastClaimedInviteCode: String?
+        get() = prefs.getString("last_claimed_invite_code", null)
+        set(value) = prefs.edit().putString("last_claimed_invite_code", value).apply()
+
     var lastEnforcementMode: String
         get() = prefs.getString("last_enforcement_mode", "NONE") ?: "NONE"
         set(value) = prefs.edit().putString("last_enforcement_mode", value).apply()

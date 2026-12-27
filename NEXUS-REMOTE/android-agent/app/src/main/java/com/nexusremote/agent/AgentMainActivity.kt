@@ -5,6 +5,8 @@ package com.nexusremote.agent
 import android.Manifest
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -80,6 +82,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -173,6 +176,7 @@ import com.nexusremote.agent.update.AgentUpdateInfo
 import com.nexusremote.agent.update.AgentUpdateInstallBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -744,9 +748,22 @@ private enum class UpfrontPermStep(val title: String, val subtitle: String, val 
 }
 
 class AgentMainActivity : ComponentActivity() {
+    private val pendingInviteUri = MutableStateFlow<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.takeIf { it.scheme.equals("nexusagent", ignoreCase = true) && it.host.equals("join", ignoreCase = true) }?.let {
+            pendingInviteUri.value = it
+        }
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.data?.takeIf { it.scheme.equals("nexusagent", ignoreCase = true) && it.host.equals("join", ignoreCase = true) }?.let {
+            pendingInviteUri.value = it
+        }
         val store = AgentSecureStore(applicationContext)
         val hardware = HardwareController(applicationContext)
         val updater = AgentAppUpdater(applicationContext)
@@ -846,6 +863,9 @@ class AgentMainActivity : ComponentActivity() {
                 var isPaired by remember {
                     mutableStateOf(!store.deviceId.isNullOrBlank() && !store.agentToken.isNullOrBlank())
                 }
+                var claimingInvite by remember { mutableStateOf(false) }
+                var autoInviteChecked by remember { mutableStateOf(false) }
+                var lastAutoInviteAttemptCode by remember { mutableStateOf<String?>(null) }
                 var status by remember {
                     mutableStateOf(
                         NexusForegroundService.consumeRevokeReason()
@@ -1253,7 +1273,192 @@ class AgentMainActivity : ComponentActivity() {
                     }
                 }
 
+                fun parseNexusInviteToken(raw: String?): Pair<String, String>? {
+                    val text = raw?.trim().orEmpty()
+                    if (text.isBlank()) return null
+                    if (text.startsWith("NEXUS_INVITE|v1|", ignoreCase = true)) {
+                        val parts = text.split("|")
+                        if (parts.size >= 4) {
+                            val srv = normalizeServerUrl(parts[2])
+                            val code = parts[3].trim().uppercase().replace(Regex("[^A-Z0-9-]"), "")
+                            if (srv.isNotBlank() && code.startsWith("NX-")) {
+                                return srv to code
+                            }
+                        }
+                    }
+                    if (text.startsWith("nexusagent://", ignoreCase = true)) {
+                        val uri = runCatching { Uri.parse(text) }.getOrNull() ?: return null
+                        if (uri.host.equals("join", ignoreCase = true)) {
+                            val code = uri.getQueryParameter("code")?.trim()?.uppercase()?.replace(Regex("[^A-Z0-9-]"), "").orEmpty()
+                            val srv = normalizeServerUrl(uri.getQueryParameter("server").orEmpty())
+                            if (srv.isNotBlank() && code.startsWith("NX-")) {
+                                return srv to code
+                            }
+                        }
+                    }
+                    return null
+                }
+
+                fun clearClipboardSafely() {
+                    runCatching {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            cm.clearPrimaryClip()
+                        } else {
+                            cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                        }
+                    }
+                }
+
+                fun readClipboardInvite(): Pair<String, String>? {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+                    val clip = runCatching { cm.primaryClip }.getOrNull() ?: return null
+                    if (clip.itemCount <= 0) return null
+                    val text = runCatching { clip.getItemAt(0).coerceToText(this@AgentMainActivity)?.toString() }.getOrNull()
+                    return parseNexusInviteToken(text)
+                }
+
+                fun claimInviteCode(serverUrl: String, code: String, fromManualButton: Boolean) {
+                    if (claimingInvite || isPaired) return
+                    val cleanUrl = normalizeServerUrl(serverUrl)
+                    val cleanCode = code.trim().uppercase()
+                    if (cleanUrl.isBlank() || cleanCode.isBlank()) {
+                        if (fromManualButton) status = "Kode undangan tidak valid atau belum lengkap"
+                        return
+                    }
+                    if (!fromManualButton && store.lastClaimedInviteCode.equals(cleanCode, ignoreCase = true)) {
+                        return
+                    }
+                    if (!fromManualButton && lastAutoInviteAttemptCode.equals(cleanCode, ignoreCase = true)) {
+                        return
+                    }
+                    lastAutoInviteAttemptCode = cleanCode
+                    claimingInvite = true
+                    status = "Menghubungkan otomatis dengan kode $cleanCode..."
+                    scope.launch {
+                        val res = runCatching {
+                            withContext(Dispatchers.IO) {
+                                val payload = JSONObject()
+                                    .put("code", cleanCode)
+                                    .put("deviceName", deviceName.ifBlank { Build.MODEL })
+                                    .put("manufacturer", Build.MANUFACTURER)
+                                    .put("model", Build.MODEL)
+                                    .put("androidVersion", Build.VERSION.RELEASE)
+                                    .put("sdkVersion", Build.VERSION.SDK_INT)
+                                    .put("agentVersion", BuildConfig.VERSION_NAME)
+                                    .put("isDeviceOwner", hardware.isDeviceOwner())
+                                    .put("hasAccessibilityPermission", hardware.isAccessibilityServiceReady())
+                                    .put("hasOverlayPermission", hardware.canDrawOverlays())
+                                    .put("hasAdminPermission", hardware.isAdminActive())
+                                    .put("hasLocationPermission", hardware.hasLocationPermission())
+                                    .put("hasBackgroundLocationPermission", hardware.hasBackgroundLocationPermission())
+                                    .put("gpsEnabled", hardware.isGpsEnabled())
+                                    .put("apps", hardware.getInstalledAppsJson())
+                                    .toString()
+                                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+
+                                val req = Request.Builder()
+                                    .url("$cleanUrl/api/invites/claim")
+                                    .post(payload)
+                                    .build()
+                                httpClient.newCall(req).execute().use { r ->
+                                    val raw = r.body?.string().orEmpty().trim()
+                                    if (raw.startsWith("<")) {
+                                        throw IllegalStateException("Respons server bukan format API NEXUS")
+                                    }
+                                    val json = if (raw.startsWith("{")) JSONObject(raw) else JSONObject()
+                                    Triple(r.isSuccessful, r.code, json)
+                                }
+                            }
+                        }
+                        claimingInvite = false
+                        val (ok, httpCode, json) = res.getOrElse {
+                            status = "Gagal menghubungkan otomatis: ${it.message ?: "periksa internet"}"
+                            if (fromManualButton) lastAutoInviteAttemptCode = null
+                            return@launch
+                        }
+                        if (!ok) {
+                            val msg = json.optString("error").ifBlank { "Kode undangan tidak dapat dipakai ($httpCode)" }
+                            status = msg
+                            if (httpCode in listOf(404, 409, 410)) {
+                                clearClipboardSafely()
+                            }
+                            if (fromManualButton) lastAutoInviteAttemptCode = null
+                            return@launch
+                        }
+
+                        val newDeviceId = json.optString("deviceId")
+                        val newToken = json.optString("agentToken")
+                        val resolvedServer = normalizeServerUrl(json.optString("serverBaseUrl").ifBlank { cleanUrl })
+                        val ownerName = json.optString("ownerName").ifBlank { "NEXUS REMOTE" }
+                        if (newDeviceId.isBlank() || newToken.isBlank()) {
+                            status = "Respons undangan tidak lengkap dari server"
+                            return@launch
+                        }
+
+                        store.serverBaseUrl = resolvedServer
+                        serverUrlDraft = resolvedServer
+                        store.deviceId = newDeviceId
+                        store.agentToken = newToken
+                        store.lastClaimedInviteCode = cleanCode
+                        clearClipboardSafely()
+                        isPaired = true
+                        store.addActivityLog(
+                            "Terhubung Otomatis",
+                            "Berhasil terhubung ke akun $ownerName lewat tautan undangan ($cleanCode)",
+                            false
+                        )
+                        ContextCompat.startForegroundService(
+                            this@AgentMainActivity,
+                            Intent(this@AgentMainActivity, NexusForegroundService::class.java)
+                        )
+                        NexusKeepAliveReceiver.scheduleNextCheck(applicationContext)
+                        NexusReconnectJobService.schedulePeriodicAndNetworkRecovery(applicationContext)
+                        status = "Terhubung otomatis ke $ownerName"
+                        if (!store.permissionsSetupDone) {
+                            val firstStep = nextPendingUpfrontStep()
+                            if (firstStep != null) {
+                                upfrontWizardActive = true
+                                currentWizardStep = firstStep
+                            }
+                        }
+                    }
+                }
+
+                fun checkPendingInvite(forceFromManual: Boolean = false) {
+                    if (isPaired || claimingInvite) return
+                    val deepUri = pendingInviteUri.value
+                    if (deepUri != null) {
+                        val parsed = parseNexusInviteToken(deepUri.toString())
+                        pendingInviteUri.value = null
+                        if (parsed != null) {
+                            claimInviteCode(parsed.first, parsed.second, fromManualButton = forceFromManual)
+                            return
+                        }
+                    }
+                    val clipParsed = readClipboardInvite()
+                    if (clipParsed != null) {
+                        claimInviteCode(clipParsed.first, clipParsed.second, fromManualButton = forceFromManual)
+                    } else if (forceFromManual) {
+                        status = "Belum ada kode undangan di papan klip. Salin dari halaman undangan lalu coba lagi."
+                    }
+                }
+
                 LaunchedEffect(Unit) {
+                    launch {
+                        pendingInviteUri.collect { uri ->
+                            if (uri != null && !isPaired) {
+                                checkPendingInvite(forceFromManual = false)
+                            }
+                        }
+                    }
+                    launch {
+                        delay(300L)
+                        if (!autoInviteChecked && !isPaired) {
+                            autoInviteChecked = true
+                            checkPendingInvite(forceFromManual = false)
+                        }
+                    }
                     launch {
                         AgentUpdateInstallBus.events.collect { feedback ->
                             updateStatusText = feedback.message
@@ -1315,6 +1520,12 @@ class AgentMainActivity : ComponentActivity() {
                             refreshAgentState()
                             NexusForegroundService.notifyEnforcementStateChanged()
                             resumePendingInstallIfReady()
+                            if (!isPaired && !claimingInvite) {
+                                scope.launch {
+                                    delay(250L)
+                                    checkPendingInvite(forceFromManual = false)
+                                }
+                            }
                             val now = System.currentTimeMillis()
                             val interval = if (availableUpdate == null) 25_000L else 120_000L
                             if (now - lastUpdateCheckAtMs >= interval && updateDownloadPct == null) {
@@ -2487,6 +2698,22 @@ class AgentMainActivity : ComponentActivity() {
                                                             Spacer(Modifier.width(4.dp))
                                                             Text("Pindai QR", color = AgentPalette.PrimaryAccent)
                                                         }
+                                                    }
+
+                                                    OutlinedButton(
+                                                        onClick = { checkPendingInvite(forceFromManual = true) },
+                                                        enabled = !claimingInvite,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.Link, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(16.dp))
+                                                        Spacer(Modifier.width(6.dp))
+                                                        Text(
+                                                            text = if (claimingInvite) "Menghubungkan Otomatis..." else "Tempel Kode Undangan Otomatis",
+                                                            color = AgentPalette.PrimaryAccent,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
                                                     }
 
                                                     val agentUrlNeedsSetup = serverUrlDraft.isBlank() ||

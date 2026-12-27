@@ -2,7 +2,12 @@
 
 package com.nexusremote.controller.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,9 +34,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -51,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +68,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.nexusremote.controller.BuildConfig
 import com.nexusremote.controller.data.model.DeviceTelemetry
+import com.nexusremote.controller.data.model.InviteSession
 import com.nexusremote.controller.data.model.NexusIdText
 import com.nexusremote.controller.data.model.PairingSession
 import com.nexusremote.controller.ui.components.GlassSubNavBar
@@ -75,14 +85,18 @@ fun DeviceManagerScreen(
     activePairing: PairingSession?,
     pendingPairings: List<PairingSession>,
     reconnectingDeviceId: String? = null,
+    activeInvite: InviteSession? = null,
+    inviteLoading: Boolean = false,
     onSelectDevice: (String) -> Unit,
     onGeneratePairing: () -> Unit,
+    onGenerateInvite: ((InviteSession) -> Unit) -> Unit = {},
     onApprovePairing: (String) -> Unit,
     onRejectPairing: (String) -> Unit,
     onRevokeDevice: (String) -> Unit,
     onReconnectDevice: (String) -> Unit = {}
 ) {
     val cfg = LocalGlassConfig.current
+    val context = LocalContext.current
     var pendingRevokeDevice by remember { mutableStateOf<DeviceTelemetry?>(null) }
     var activeTab by remember { mutableStateOf("list") }
 
@@ -147,6 +161,107 @@ fun DeviceManagerScreen(
             }
 
             if (activeTab == "pair") {
+                item {
+                    fun shareInvite(inv: InviteSession) {
+                        val shareText = "Buka tautan ini di HP target untuk memasang & menghubungkan NEXUS Agent otomatis ke akun ${inv.ownerName}:\n${inv.joinUrl}\n\nKode cadangan: ${inv.code}"
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Undangan NEXUS Agent")
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(sendIntent, "Bagikan Tautan Undangan NEXUS"))
+                        }
+                    }
+                    fun copyText(label: String, value: String, toastMsg: String) {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+                        cm.setPrimaryClip(ClipData.newPlainText(label, value))
+                        Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+                    }
+                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.CyanAccent) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, tint = NexusColors.CyanAccent, modifier = Modifier.size(20.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Undangan Otomatis (Tanpa PIN/QR)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text("Bagikan 1 tautan ke HP target. Setelah diinstal & dibuka 1x, otomatis terhubung ke akun Anda.", fontSize = 11.sp, color = NexusColors.TextMuted)
+                                }
+                            }
+
+                            if (activeInvite != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(NexusColors.InnerSurface, RoundedCornerShape(14.dp))
+                                        .border(1.dp, NexusColors.CyanAccent.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "Kode: ${activeInvite.code}",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.CyanAccent
+                                    )
+                                    Text(
+                                        text = activeInvite.joinUrl,
+                                        fontSize = 11.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                            }
+
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (activeInvite != null) {
+                                            shareInvite(activeInvite)
+                                        } else {
+                                            onGenerateInvite { shareInvite(it) }
+                                        }
+                                    },
+                                    enabled = !inviteLoading,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.CyanAccent,
+                                        contentColor = NexusColors.CanvasDeep
+                                    )
+                                ) {
+                                    if (inviteLoading) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = NexusColors.CanvasDeep)
+                                    } else {
+                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (activeInvite == null) "Buat & Bagikan Link" else "Bagikan Link", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                if (activeInvite != null) {
+                                    OutlinedButton(
+                                        onClick = { copyText("NEXUS Join URL", activeInvite.joinUrl, "Tautan undangan disalin") },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Salin Link", fontSize = 12.sp)
+                                    }
+                                    TextButton(
+                                        onClick = { onGenerateInvite { shareInvite(it) } },
+                                        enabled = !inviteLoading
+                                    ) {
+                                        Text("Buat Baru", fontSize = 12.sp, color = NexusColors.CyanAccent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth(), accent = cfg.backgroundStyle.primaryGlow) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

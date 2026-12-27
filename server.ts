@@ -206,6 +206,18 @@ interface WispbyteExportSnapshot {
   acknowledgedRemoteVersion?: string | null;
 }
 
+interface DeviceInviteRecord {
+  code: string;
+  ownerUserId: string;
+  ownerName: string;
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number;
+  usedCount: number;
+  revoked: boolean;
+  claimedDeviceIds: string[];
+}
+
 interface StoreSchema {
   adminAuth: {
     salt: string;
@@ -216,6 +228,7 @@ interface StoreSchema {
   devices: StoredDevice[];
   sessions: StoredSession[];
   auditLogs: AuditLogEntry[];
+  invites?: DeviceInviteRecord[];
   lastWispbyteExport?: WispbyteExportSnapshot | null;
 }
 
@@ -289,10 +302,11 @@ function loadStore(): StoreSchema {
       devices: Array.isArray(parsed.devices) ? parsed.devices : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      invites: Array.isArray(parsed.invites) ? parsed.invites : [],
       lastWispbyteExport: parsed.lastWispbyteExport ?? null,
     };
   } catch {
-    return { adminAuth: null, users: [], devices: [], sessions: [], auditLogs: [], lastWispbyteExport: null };
+    return { adminAuth: null, users: [], devices: [], sessions: [], auditLogs: [], invites: [], lastWispbyteExport: null };
   }
 }
 
@@ -308,6 +322,7 @@ const pairingMap = new Map<string, PairingRecord>();
 const pairingByPin = new Map<string, string>();
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const registerAttempts = new Map<string, { count: number; resetAt: number }>();
+const inviteClaimAttempts = new Map<string, { count: number; resetAt: number }>();
 
 type LiveScreenStatus =
   | 'WAITING_APPROVAL'
@@ -2558,6 +2573,339 @@ async function startServer(): Promise<void> {
     });
 
     res.json({ device: clientDevice });
+  });
+
+  // ── Multi-Account Deferred Invite Links (Auto-copy clipboard + 1st-open auto-connect) ──
+  const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const generateInviteCode = (): string => {
+    const bytes = crypto.randomBytes(8);
+    let body = '';
+    for (let i = 0; i < 8; i++) {
+      body += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
+    }
+    return `NX-${body.slice(0, 4)}-${body.slice(4)}`;
+  };
+  const normalizeInviteCode = (raw: string): string => raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+  const resolvePublicServerUrl = (req: Request): string => {
+    const envUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const hostHeader = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+    if (hostHeader) {
+      const proto = protoHeader || (req.secure ? 'https' : 'http');
+      return `${proto}://${hostHeader}`.replace(/\/+$/, '');
+    }
+    return envUrl;
+  };
+  const buildInvitePayload = async (req: Request, invite: DeviceInviteRecord) => {
+    const serverUrl = resolvePublicServerUrl(req);
+    const joinUrl = `${serverUrl}/join?code=${encodeURIComponent(invite.code)}`;
+    const deepLinkUrl = `nexusagent://join?code=${encodeURIComponent(invite.code)}&server=${encodeURIComponent(serverUrl)}`;
+    const clipboardPayload = `NEXUS_INVITE|v1|${serverUrl}|${invite.code}`;
+    const manifest = await fetchLatestAppReleaseManifest().catch(() => null);
+    const agentDownloadUrl = manifest?.agentUrl || `https://github.com/${DEFAULT_GITHUB_REPO}/releases/latest`;
+    return {
+      code: invite.code,
+      ownerName: invite.ownerName,
+      createdAt: invite.createdAt,
+      expiresAt: invite.expiresAt,
+      maxUses: invite.maxUses,
+      usedCount: invite.usedCount,
+      revoked: invite.revoked,
+      serverUrl,
+      joinUrl,
+      deepLinkUrl,
+      clipboardPayload,
+      agentDownloadUrl,
+      versionName: manifest?.versionName || null,
+    };
+  };
+
+  app.post('/api/invites/create', requireControllerAuth, async (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
+    const ownerUserId = session?.userId || 'usr_admin_default';
+    const ownerUser = (store.users || []).find((u) => u.id === ownerUserId);
+    const ownerName = ownerUser?.name || session?.label || 'Pengendali NEXUS';
+
+    const requestedHours = Number(req.body?.expiresInHours);
+    const expiresInHours = Number.isFinite(requestedHours) ? Math.min(Math.max(requestedHours, 1), 168) : 24;
+    const requestedMaxUses = Number(req.body?.maxUses);
+    const maxUses = Number.isFinite(requestedMaxUses) ? Math.min(Math.max(Math.trunc(requestedMaxUses), 1), 20) : 1;
+
+    if (!Array.isArray(store.invites)) store.invites = [];
+    // Prune expired invites older than 7 days to keep store compact
+    const pruneCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    store.invites = store.invites.filter((inv) => Date.parse(inv.expiresAt) > pruneCutoff);
+
+    let code = generateInviteCode();
+    while (store.invites.some((i) => i.code === code)) {
+      code = generateInviteCode();
+    }
+    const nowIso = new Date().toISOString();
+    const invite: DeviceInviteRecord = {
+      code,
+      ownerUserId,
+      ownerName,
+      createdAt: nowIso,
+      expiresAt: new Date(Date.now() + expiresInHours * 60 * 60 * 1000).toISOString(),
+      maxUses,
+      usedCount: 0,
+      revoked: false,
+      claimedDeviceIds: [],
+    };
+    store.invites.unshift(invite);
+    saveStore(store);
+
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session?.label || ownerName,
+      deviceId: null,
+      deviceName: null,
+      action: 'INVITE_CREATED',
+      target: code,
+      status: 'success',
+      details: `Membuat tautan undangan otomatis (${maxUses}x pakai, aktif ${expiresInHours} jam)`,
+    }, ownerUserId);
+
+    const payload = await buildInvitePayload(req, invite);
+    res.json(payload);
+  });
+
+  app.get('/api/invites/mine', requireControllerAuth, async (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
+    const now = Date.now();
+    const list = (store.invites || []).filter((inv) => {
+      if (inv.revoked) return false;
+      if (Date.parse(inv.expiresAt) <= now) return false;
+      if (inv.usedCount >= inv.maxUses) return false;
+      if (session?.userRole === 'member') return inv.ownerUserId === session.userId;
+      return true;
+    });
+    const out = await Promise.all(list.slice(0, 20).map((inv) => buildInvitePayload(req, inv)));
+    res.json({ invites: out });
+  });
+
+  app.delete('/api/invites/:code', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
+    const code = normalizeInviteCode(String(req.params.code || ''));
+    const invite = (store.invites || []).find((inv) => inv.code === code);
+    if (!invite) {
+      res.status(404).json({ error: 'Kode undangan tidak ditemukan' });
+      return;
+    }
+    if (session?.userRole === 'member' && invite.ownerUserId !== session.userId) {
+      res.status(403).json({ error: 'Tidak memiliki akses ke kode undangan ini' });
+      return;
+    }
+    invite.revoked = true;
+    saveStore(store);
+    res.json({ ok: true, code });
+  });
+
+  app.get('/api/invites/public/:code', async (req, res) => {
+    const code = normalizeInviteCode(String(req.params.code || ''));
+    const invite = (store.invites || []).find((inv) => inv.code === code);
+    if (!invite) {
+      res.status(404).json({ valid: false, error: 'Kode undangan tidak ditemukan' });
+      return;
+    }
+    if (invite.revoked) {
+      res.status(410).json({ valid: false, error: 'Kode undangan telah dicabut' });
+      return;
+    }
+    if (Date.parse(invite.expiresAt) <= Date.now()) {
+      res.status(410).json({ valid: false, error: 'Kode undangan sudah kedaluwarsa' });
+      return;
+    }
+    if (invite.usedCount >= invite.maxUses) {
+      res.status(410).json({ valid: false, error: 'Kode undangan sudah digunakan' });
+      return;
+    }
+    const payload = await buildInvitePayload(req, invite);
+    res.json({ valid: true, ...payload });
+  });
+
+  app.post('/api/invites/claim', (req, res) => {
+    const ipKey = String(req.ip || 'unknown');
+    const now = Date.now();
+    const attempt = inviteClaimAttempts.get(ipKey);
+    if (attempt && attempt.resetAt > now && attempt.count >= 25) {
+      res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi sebentar.' });
+      return;
+    }
+    if (!attempt || attempt.resetAt <= now) {
+      inviteClaimAttempts.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    } else {
+      attempt.count += 1;
+    }
+
+    const code = normalizeInviteCode(typeof req.body?.code === 'string' ? req.body.code : '');
+    if (!code) {
+      res.status(400).json({ error: 'Kode undangan wajib diisi' });
+      return;
+    }
+    const invite = (store.invites || []).find((inv) => inv.code === code);
+    if (!invite) {
+      res.status(404).json({ error: 'Kode undangan tidak valid' });
+      return;
+    }
+    if (invite.revoked) {
+      res.status(410).json({ error: 'Kode undangan telah dicabut oleh pemiliknya' });
+      return;
+    }
+    if (Date.parse(invite.expiresAt) <= now) {
+      res.status(410).json({ error: 'Kode undangan sudah kedaluwarsa' });
+      return;
+    }
+    if (invite.usedCount >= invite.maxUses) {
+      res.status(409).json({ error: 'Kode undangan sudah pernah dipakai' });
+      return;
+    }
+
+    const deviceName = typeof req.body?.deviceName === 'string' && req.body.deviceName.trim()
+      ? req.body.deviceName.trim().slice(0, 64)
+      : 'Android Target';
+    const model = typeof req.body?.model === 'string' && req.body.model.trim()
+      ? req.body.model.trim().slice(0, 64)
+      : 'Android Device';
+    const manufacturer = typeof req.body?.manufacturer === 'string' ? req.body.manufacturer.trim().slice(0, 64) : '';
+    const androidVersion = typeof req.body?.androidVersion === 'string' && req.body.androidVersion.trim()
+      ? req.body.androidVersion.trim().slice(0, 20)
+      : '15';
+    const sdkVersion = typeof req.body?.sdkVersion === 'number' ? req.body.sdkVersion : 35;
+    const agentVersion = typeof req.body?.agentVersion === 'string' ? req.body.agentVersion.trim().slice(0, 24) : '1.0.0';
+    const incomingApps: TargetAppInfo[] = Array.isArray(req.body?.apps)
+      ? req.body.apps.slice(0, 120).map((a: Record<string, unknown>) => {
+          const pkg = String(a?.packageName || '').trim();
+          const critical = SYSTEM_CRITICAL_PACKAGES.has(pkg);
+          return {
+            packageName: pkg,
+            name: String(a?.name || pkg).slice(0, 80),
+            category: String(a?.category || 'App').slice(0, 40),
+            version: String(a?.version || '1.0').slice(0, 24),
+            isSystemCritical: critical,
+            locked: false,
+            lockStatus: 'UNLOCKED' as AppLockStatus,
+            lockMode: 'NONE' as AppLockMode,
+            lockError: null,
+            desiredLocked: false,
+            lockedAt: null,
+            lockedBy: null,
+            iconKey: String(a?.iconKey || 'app').slice(0, 32),
+          };
+        }).filter((a: TargetAppInfo) => a.packageName.length > 0)
+      : [];
+
+    const deviceId = crypto.randomUUID();
+    const agentToken = crypto.randomBytes(32).toString('hex');
+    const nowIso = new Date().toISOString();
+    const isDeviceOwner = Boolean(req.body?.isDeviceOwner);
+    const hasAccessibilityPermission = req.body?.hasAccessibilityPermission === true;
+
+    const device: StoredDevice = {
+      id: deviceId,
+      name: deviceName,
+      model,
+      manufacturer,
+      androidVersion,
+      sdkVersion,
+      uptimeMs: 0,
+      agentVersion,
+      connectionType: 'internet',
+      batteryLevel: 0,
+      isCharging: false,
+      batteryHealth: 'Menunggu Telemetri',
+      batteryTempC: 0,
+      chargingSource: 'Tidak Diketahui',
+      networkType: 'Terhubung',
+      networkName: '',
+      wifiConnected: false,
+      mobileDataActive: false,
+      signalStrengthLevel: null,
+      networkAvailable: true,
+      storageUsedGb: 0,
+      storageTotalGb: 0,
+      storageAvailableGb: 0,
+      ramTotalMb: 0,
+      ramAvailableMb: 0,
+      ramUsedMb: 0,
+      flashlightOn: false,
+      volumeLevel: 50,
+      isMuted: false,
+      screenLocked: false,
+      isDeviceOwner,
+      hasAccessibilityPermission,
+      hasOverlayPermission: req.body?.hasOverlayPermission === true,
+      hasAdminPermission: req.body?.hasAdminPermission === true,
+      hasLocationPermission: req.body?.hasLocationPermission === true,
+      hasBackgroundLocationPermission: req.body?.hasBackgroundLocationPermission === true,
+      gpsEnabled: req.body?.gpsEnabled === true,
+      location: null,
+      locationHistory: [],
+      geofences: [],
+      appLockerActive: Boolean(isDeviceOwner || hasAccessibilityPermission),
+      enforcementMode: isDeviceOwner
+        ? 'DEVICE_OWNER_SUSPEND'
+        : hasAccessibilityPermission
+        ? 'ACCESSIBILITY_OVERLAY'
+        : 'NONE',
+      accessibilityStatusReason: hasAccessibilityPermission ? null : 'Izin Aksesibilitas belum aktif',
+      emergencyPinSalt: null,
+      emergencyPinHash: null,
+      emergencyPinPbkdf2Salt: null,
+      emergencyPinPbkdf2Hash: null,
+      pinFailedAttempts: 0,
+      pinLockoutUntil: null,
+      activeForegroundApp: null,
+      lastConnectedAt: nowIso,
+      lastSyncAt: nowIso,
+      lastHeartbeatAt: nowIso,
+      monitoringHistory: [],
+      agentTokenHash: sha256(agentToken),
+      pairedAt: nowIso,
+      lastSeenAt: nowIso,
+      revoked: false,
+      ownerUserId: invite.ownerUserId,
+      apps: incomingApps,
+    };
+
+    store.devices.unshift(device);
+    store.sessions.unshift({
+      id: crypto.randomUUID(),
+      tokenHash: sha256(agentToken),
+      role: 'agent',
+      label: `${device.name} (${device.model})`,
+      deviceId: device.id,
+      ip: req.ip || 'agent',
+      createdAt: nowIso,
+      lastSeenAt: nowIso,
+      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+      revoked: false,
+    });
+    invite.usedCount += 1;
+    invite.claimedDeviceIds.push(deviceId);
+    saveStore(store);
+
+    const clientDevice = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:paired', device: clientDevice }, device.ownerUserId);
+
+    appendAudit({
+      actorType: 'agent',
+      actorLabel: device.name,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'INVITE_CLAIMED',
+      target: invite.code,
+      status: 'success',
+      details: `Perangkat ${device.model} terhubung otomatis lewat tautan undangan (${invite.ownerName})`,
+    }, invite.ownerUserId);
+
+    res.json({
+      deviceId,
+      agentToken,
+      serverBaseUrl: resolvePublicServerUrl(req),
+      ownerName: invite.ownerName,
+      deviceName: device.name,
+    });
   });
 
   app.post('/api/pairing/reject', requireControllerAuth, (req, res) => {

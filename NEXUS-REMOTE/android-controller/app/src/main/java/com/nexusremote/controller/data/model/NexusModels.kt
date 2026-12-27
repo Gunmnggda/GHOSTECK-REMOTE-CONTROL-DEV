@@ -160,6 +160,16 @@ data class PairingSession(
     val connectionType: String? = null
 )
 
+data class InviteSession(
+    val code: String,
+    val ownerName: String,
+    val joinUrl: String,
+    val deepLinkUrl: String,
+    val clipboardPayload: String,
+    val agentDownloadUrl: String,
+    val expiresAt: String
+)
+
 data class ActiveSessionInfo(
     val id: String,
     val role: String,
