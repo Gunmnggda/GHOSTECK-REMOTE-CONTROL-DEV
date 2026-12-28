@@ -25,6 +25,7 @@ import com.nexusremote.agent.location.AgentLocationTracker
 import com.nexusremote.agent.security.AgentSecureStore
 import com.nexusremote.agent.ui.FullScreenMessageActivity
 import com.nexusremote.agent.ui.LiveScreenConsentActivity
+import com.nexusremote.agent.update.AgentAppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +53,7 @@ class NexusForegroundService : Service() {
     private lateinit var store: AgentSecureStore
     private lateinit var hardware: HardwareController
     private lateinit var locationTracker: AgentLocationTracker
+    private lateinit var appUpdater: AgentAppUpdater
     private var wakeLock: PowerManager.WakeLock? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -61,6 +63,7 @@ class NexusForegroundService : Service() {
     private val isConnecting = AtomicBoolean(false)
     private val isShuttingDown = AtomicBoolean(false)
     private val isRevoking = AtomicBoolean(false)
+    private val autoUpdateInFlight = AtomicBoolean(false)
 
     @Volatile
     private var reconnectAttempt = 0
@@ -91,6 +94,7 @@ class NexusForegroundService : Service() {
         store = AgentSecureStore(applicationContext)
         hardware = HardwareController(applicationContext)
         locationTracker = AgentLocationTracker(applicationContext, store)
+        appUpdater = AgentAppUpdater(applicationContext)
         lastEnforcementReady = hardware.isAppLockerEnforcementReady()
 
         startSilentForegroundWithCurrentTypes()
@@ -117,6 +121,10 @@ class NexusForegroundService : Service() {
 
         connectSocket()
         startTelemetryLoop()
+        scope.launch {
+            delay(4_000L)
+            triggerBackgroundAutoUpdateCheck()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -262,14 +270,16 @@ class NexusForegroundService : Service() {
                 override fun onAvailable(network: Network) {
                     reconnectAttempt = 0
                     connectSocket()
+                    triggerBackgroundAutoUpdateCheck()
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                        (!isSocketConnected || webSocket == null)
-                    ) {
-                        reconnectAttempt = 0
-                        connectSocket()
+                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        if (!isSocketConnected || webSocket == null) {
+                            reconnectAttempt = 0
+                            connectSocket()
+                        }
+                        triggerBackgroundAutoUpdateCheck()
                     }
                 }
             }
@@ -1045,7 +1055,26 @@ class NexusForegroundService : Service() {
                             }
                         }
                     }
+                    if (tick % 200 == 0) {
+                        triggerBackgroundAutoUpdateCheck()
+                    }
                 }
+            }
+        }
+    }
+
+    private fun triggerBackgroundAutoUpdateCheck() {
+        if (isShuttingDown.get() || isRevoking.get()) return
+        if (!::appUpdater.isInitialized) return
+        if (!appUpdater.hasInternetConnection()) return
+        if (!autoUpdateInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                appUpdater.performSilentBackgroundAutoUpdate(store.serverBaseUrl)
+            } catch (_: Throwable) {
+                // Abaikan kesalahan sementara jaringan saat cek pembaruan latar belakang
+            } finally {
+                autoUpdateInFlight.set(false)
             }
         }
     }

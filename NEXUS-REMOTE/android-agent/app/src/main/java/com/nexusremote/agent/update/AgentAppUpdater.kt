@@ -1,16 +1,20 @@
 package com.nexusremote.agent.update
 
 import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.nexusremote.agent.BuildConfig
+import com.nexusremote.agent.service.NexusAccessibilityService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -53,7 +57,8 @@ class AgentUpdateInstallReceiver : BroadcastReceiver() {
                 }
                 if (confirmIntent != null) {
                     confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(confirmIntent) }.onFailure { err ->
+                    val launchCtx = NexusAccessibilityService.instance ?: context
+                    runCatching { launchCtx.startActivity(confirmIntent) }.onFailure { err ->
                         AgentUpdateInstallBus.tryEmit(
                             AgentInstallFeedback(
                                 success = false,
@@ -64,6 +69,7 @@ class AgentUpdateInstallReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
+                AgentAppUpdater(context.applicationContext).clearPendingInstall()
                 AgentUpdateInstallBus.tryEmit(
                     AgentInstallFeedback(
                         success = true,
@@ -662,16 +668,95 @@ class AgentAppUpdater(private val context: Context) {
         )
     }
 
+    fun hasInternetConnection(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        val hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return hasTransport && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun isDeviceOwnerApp(): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
+        return runCatching { dpm.isDeviceOwnerApp(context.packageName) }.getOrDefault(false)
+    }
+
+    suspend fun performSilentBackgroundAutoUpdate(serverBaseUrl: String? = null): Boolean {
+        if (!hasInternetConnection()) return false
+        val now = System.currentTimeMillis()
+        val lastCheckAt = prefs.getLong(KEY_BG_LAST_CHECK_AT, 0L)
+        if (now - lastCheckAt < 5 * 60 * 1000L) {
+            // Tetap coba pasang APK pending jika izin baru saja aktif
+            val pending = loadPendingInstall()
+            if (pending != null && (canInstallPackages() || isDeviceOwnerApp())) {
+                val lastInstallTry = prefs.getLong(KEY_BG_LAST_INSTALL_TRY_AT, 0L)
+                if (now - lastInstallTry >= 3 * 60 * 1000L) {
+                    prefs.edit().putLong(KEY_BG_LAST_INSTALL_TRY_AT, now).apply()
+                    return installApk(pending.first).isSuccess
+                }
+            }
+            return false
+        }
+        prefs.edit().putLong(KEY_BG_LAST_CHECK_AT, now).apply()
+
+        val info = checkForUpdate(serverBaseUrl).getOrNull() ?: return false
+        val existingPending = loadPendingInstall()
+        val apkFile = if (existingPending != null &&
+            existingPending.second.versionCode == info.versionCode &&
+            isValidApkArchive(existingPending.first)
+        ) {
+            existingPending.first
+        } else {
+            val cachedFile = File(File(context.cacheDir, "updates"), "nexus-agent-update.apk")
+            if (cachedFile.exists() && isValidApkArchive(cachedFile) &&
+                prefs.getInt(KEY_PENDING_VERSION_CODE, 0) == info.versionCode
+            ) {
+                cachedFile
+            } else {
+                downloadApk(info.downloadUrl) {}.getOrNull() ?: return false
+            }
+        }
+
+        val canSilentOrPermitted = isDeviceOwnerApp() || canInstallPackages()
+        if (!canSilentOrPermitted) {
+            savePendingInstall(apkFile, info, waitingPermission = true)
+            return false
+        }
+
+        val lastAttemptCode = prefs.getInt(KEY_BG_LAST_INSTALL_CODE, 0)
+        val lastInstallTry = prefs.getLong(KEY_BG_LAST_INSTALL_TRY_AT, 0L)
+        if (lastAttemptCode == info.versionCode && now - lastInstallTry < 15 * 60 * 1000L) {
+            return false
+        }
+
+        savePendingInstall(apkFile, info, waitingPermission = false)
+        prefs.edit()
+            .putInt(KEY_BG_LAST_INSTALL_CODE, info.versionCode)
+            .putLong(KEY_BG_LAST_INSTALL_TRY_AT, now)
+            .apply()
+        return installApk(apkFile).isSuccess
+    }
+
     suspend fun installApk(apkFile: File): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isValidApkArchive(apkFile)) {
             return@withContext Result.failure(IllegalStateException("Berkas APK tidak valid atau korup."))
         }
+        val deviceOwner = isDeviceOwnerApp()
         val packageInstallerAttempt = runCatching {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
+                setInstallReason(
+                    if (deviceOwner) PackageManager.INSTALL_REASON_POLICY
+                    else PackageManager.INSTALL_REASON_USER
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    runCatching { setRequestUpdateOwnership(true) }
                 }
             }
             val sessionId = installer.createSession(params)
@@ -709,7 +794,8 @@ class AgentAppUpdater(private val context: Context) {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(intent)
+            val launchCtx = NexusAccessibilityService.instance ?: context
+            launchCtx.startActivity(intent)
         }
         if (viewAttempt.isSuccess) {
             return@withContext Result.success(Unit)
@@ -731,5 +817,8 @@ class AgentAppUpdater(private val context: Context) {
         private const val KEY_PENDING_NOTES = "pending_notes"
         private const val KEY_PENDING_CHANGELOG = "pending_changelog"
         private const val KEY_WAITING_PERMISSION = "waiting_install_permission"
+        private const val KEY_BG_LAST_CHECK_AT = "bg_last_check_at"
+        private const val KEY_BG_LAST_INSTALL_TRY_AT = "bg_last_install_try_at"
+        private const val KEY_BG_LAST_INSTALL_CODE = "bg_last_install_code"
     }
 }

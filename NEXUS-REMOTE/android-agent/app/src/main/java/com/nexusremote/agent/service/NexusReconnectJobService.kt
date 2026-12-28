@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import com.nexusremote.agent.security.AgentSecureStore
+import com.nexusremote.agent.update.AgentAppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,7 @@ class NexusReconnectJobService : JobService() {
             runCatching {
                 NexusForegroundService.ensureRunningAndReconnect(ctx)
                 NexusForegroundService.probeHeartbeatDirect(ctx)
+                AgentAppUpdater(ctx).performSilentBackgroundAutoUpdate(store.serverBaseUrl)
             }
             jobFinished(params, !NexusForegroundService.isSocketConnected)
         }

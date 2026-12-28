@@ -1041,6 +1041,9 @@ class AgentMainActivity : ComponentActivity() {
                 var bgLocationGranted by remember { mutableStateOf(hardware.hasBackgroundLocationPermission()) }
                 var gpsEnabled by remember { mutableStateOf(hardware.isGpsEnabled()) }
                 var usageStatsGranted by remember { mutableStateOf(hardware.hasUsageStatsPermission()) }
+                var installPermGranted by remember {
+                    mutableStateOf(updater.canInstallPackages() || hardware.isDeviceOwner())
+                }
                 var socketConnected by remember { mutableStateOf(NexusForegroundService.isSocketConnected) }
                 var lockedPackages by remember { mutableStateOf(store.getLockedPackages().toList()) }
                 var enforcementMode by remember { mutableStateOf(hardware.getEnforcementMode()) }
@@ -1153,13 +1156,14 @@ class AgentMainActivity : ComponentActivity() {
                                     }
                                 } else {
                                     updateStatusText = "Versi baru v${info.versionName} (Build ${info.versionCode}) tersedia"
-                                    val shouldPrompt = forceShowOverlay || isManual || autoPromptedVersionCode != info.versionCode
-                                    if (shouldPrompt) {
-                                        autoPromptedVersionCode = info.versionCode
-                                        showUpdateOverlay = true
-                                    }
                                     if (autoDownload) {
                                         startDownloadAndInstall(info, autoLaunch = true)
+                                    } else {
+                                        val shouldPrompt = forceShowOverlay || isManual || autoPromptedVersionCode != info.versionCode
+                                        if (shouldPrompt) {
+                                            autoPromptedVersionCode = info.versionCode
+                                            showUpdateOverlay = true
+                                        }
                                     }
                                 }
                             }
@@ -1225,6 +1229,7 @@ class AgentMainActivity : ComponentActivity() {
                     bgLocationGranted = hardware.hasBackgroundLocationPermission()
                     gpsEnabled = hardware.isGpsEnabled()
                     usageStatsGranted = hardware.hasUsageStatsPermission()
+                    installPermGranted = updater.canInstallPackages() || hardware.isDeviceOwner()
                     socketConnected = NexusForegroundService.isSocketConnected
                     lockedPackages = store.getLockedPackages().toList()
                     enforcementMode = hardware.getEnforcementMode()
@@ -1641,7 +1646,7 @@ class AgentMainActivity : ComponentActivity() {
                         }
                     }
                     resumePendingInstallIfReady()
-                    runUpdateCheck(autoDownload = false, forceShowOverlay = false)
+                    runUpdateCheck(autoDownload = true, forceShowOverlay = false)
                     if (!store.permissionsSetupDone && !wizardAutoStarted) {
                         wizardAutoStarted = true
                         val firstStep = nextPendingUpfrontStep()
@@ -1663,7 +1668,7 @@ class AgentMainActivity : ComponentActivity() {
                     while (isActive) {
                         refreshAgentState()
                         if (socketConnected && availableUpdate == null && lastUpdateCheckAtMs == 0L && updateDownloadPct == null) {
-                            runUpdateCheck(autoDownload = false, forceShowOverlay = false, isManual = false)
+                            runUpdateCheck(autoDownload = true, forceShowOverlay = false, isManual = false)
                         }
                         delay(1500)
                     }
@@ -1685,7 +1690,7 @@ class AgentMainActivity : ComponentActivity() {
                             val now = System.currentTimeMillis()
                             val interval = if (availableUpdate == null) 25_000L else 120_000L
                             if (now - lastUpdateCheckAtMs >= interval && updateDownloadPct == null) {
-                                runUpdateCheck(autoDownload = false, forceShowOverlay = false)
+                                runUpdateCheck(autoDownload = true, forceShowOverlay = false)
                             }
                         }
                     }
@@ -3404,6 +3409,20 @@ class AgentMainActivity : ComponentActivity() {
                                                         runCatching {
                                                             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                                                         }
+                                                    }
+                                                )
+
+                                                PermissionGuideCard(
+                                                    icon = Icons.Rounded.SystemUpdate,
+                                                    title = "8. Pembaruan Otomatis Agen",
+                                                    priorityLabel = "AUTO-UPDATE",
+                                                    priorityColor = AgentPalette.EmeraldOk,
+                                                    granted = installPermGranted,
+                                                    description = "Mengizinkan Agen mengunduh & memasang pembaruan terbaru otomatis lewat Wi-Fi maupun data seluler tanpa konfirmasi berulang.",
+                                                    howToEnable = "Ketuk tombol -> Aktifkan 'Izinkan dari sumber ini' untuk NEXUS.",
+                                                    actionLabel = if (installPermGranted) "Auto-Update Diizinkan" else "Izinkan Pembaruan Otomatis",
+                                                    onAction = {
+                                                        updater.openInstallPermissionSettings()
                                                     }
                                                 )
 
