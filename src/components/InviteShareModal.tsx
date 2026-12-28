@@ -166,6 +166,8 @@ export function InviteShareModal({ token, onClose }: InviteShareModalProps) {
         if (invite?.code === code) setInvite(null);
         await loadHistory();
       }
+    } catch {
+      setError('Gagal menghubungi server.');
     } finally {
       setRevokingCode(null);
     }

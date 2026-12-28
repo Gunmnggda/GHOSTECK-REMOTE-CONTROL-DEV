@@ -49,11 +49,19 @@ async function fetchVerifiedWispbyteInternal(
     ? '/api/project/download-wispbyte-zip?full=1&allowFullFallback=1'
     : '/api/project/download-wispbyte-zip?full=0&allowFullFallback=1';
 
-  const res = await fetch(endpoint, {
-    headers: { Authorization: `Bearer ${token}` },
-    credentials: 'same-origin',
-    cache: 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+  } catch {
+    return {
+      ok: false,
+      error: 'Koneksi ke server terputus saat mengunduh paket Wispbyte. Coba lagi.',
+    };
+  }
 
   if (res.status === 409) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -79,7 +87,16 @@ async function fetchVerifiedWispbyteInternal(
     };
   }
 
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  let arrayBuffer: ArrayBuffer;
+  try {
+    arrayBuffer = await res.arrayBuffer();
+  } catch {
+    return {
+      ok: false,
+      error: 'Gagal membaca data arsip ZIP dari server. Coba lagi.',
+    };
+  }
+  const bytes = new Uint8Array(arrayBuffer);
   // Verify PKZIP magic bytes ('P' 'K' = 0x50 0x4B) so an HTML proxy response is never saved as .zip.html
   if (bytes.length < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
     return {
@@ -96,7 +113,7 @@ async function fetchVerifiedWispbyteInternal(
   const mode: 'full' | 'delta' = modeHeader === 'delta' ? 'delta' : full ? 'full' : 'delta';
   const included = res.headers.get('X-Nexus-Wispbyte-Included') || '';
 
-  const blob = new Blob([bytes], { type: 'application/zip' });
+  const blob = new Blob([arrayBuffer], { type: 'application/zip' });
   const blobUrl = URL.createObjectURL(blob);
   const sizeKb = Math.max(1, Math.round(bytes.length / 1024));
 

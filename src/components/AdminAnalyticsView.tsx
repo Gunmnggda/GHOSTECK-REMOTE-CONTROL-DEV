@@ -92,6 +92,8 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
         headers: { Authorization: `Bearer ${token}` },
       });
       onRefreshAll();
+    } catch {
+      // ignore network error
     } finally {
       setDisconnecting(false);
     }

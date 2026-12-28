@@ -4476,6 +4476,120 @@ async function startServer(): Promise<void> {
     exportedAt: string;
   }
 
+  interface CompiledWispbyteArtifacts {
+    filesHash: string;
+    distFiles?: Array<{ rel: string; data: Buffer; sha256: string }>;
+    indexJsCode?: string;
+  }
+
+  let compiledWispbyteCache: CompiledWispbyteArtifacts | null = null;
+  let compiledDistBuildInFlight: { filesHash: string; promise: Promise<Array<{ rel: string; data: Buffer; sha256: string }>> } | null = null;
+  let compiledIndexBuildInFlight: { filesHash: string; promise: Promise<string | undefined> } | null = null;
+
+  async function getOrBuildWispbyteDist(filesHash: string): Promise<Array<{ rel: string; data: Buffer; sha256: string }>> {
+    if (compiledWispbyteCache?.filesHash === filesHash && compiledWispbyteCache.distFiles) {
+      return compiledWispbyteCache.distFiles;
+    }
+    if (compiledDistBuildInFlight && compiledDistBuildInFlight.filesHash === filesHash) {
+      return await compiledDistBuildInFlight.promise;
+    }
+
+    const promise = (async () => {
+      const wispbyteDistDir = path.resolve(ROOT_DIR, '.wispbyte-dist-shared');
+      const fallbackDistDir = path.resolve(ROOT_DIR, 'dist');
+      try {
+        let builtDistDir = fallbackDistDir;
+        if (process.env.NEXUS_SKIP_VITE !== 'true' && fs.existsSync(path.resolve(ROOT_DIR, 'vite.config.ts'))) {
+          const viteMod = 'vite';
+          const { build } = await import(/* @vite-ignore */ viteMod);
+          await build({
+            root: ROOT_DIR,
+            logLevel: 'silent',
+            publicDir: hasNonAistudioPublicAssets() ? path.resolve(ROOT_DIR, 'public') : false,
+            build: {
+              outDir: wispbyteDistDir,
+              emptyOutDir: true,
+            },
+          });
+          builtDistDir = wispbyteDistDir;
+        }
+        const files: Array<{ rel: string; data: Buffer; sha256: string }> = [];
+        if (fs.existsSync(builtDistDir)) {
+          const distRelFiles: string[] = [];
+          collectFilesRecursively(builtDistDir, builtDistDir, distRelFiles);
+          distRelFiles.sort();
+          for (const rel of distRelFiles) {
+            const abs = path.resolve(builtDistDir, rel);
+            if (!abs.startsWith(builtDistDir + path.sep)) continue;
+            const data = fs.readFileSync(abs);
+            const sha256 = crypto.createHash('sha256').update(data).digest('hex');
+            files.push({ rel, data, sha256 });
+          }
+        }
+        if (compiledWispbyteCache?.filesHash === filesHash) {
+          compiledWispbyteCache.distFiles = files;
+        } else {
+          compiledWispbyteCache = { filesHash, distFiles: files };
+        }
+        return files;
+      } finally {
+        if (fs.existsSync(wispbyteDistDir)) {
+          fs.rmSync(wispbyteDistDir, { recursive: true, force: true });
+        }
+      }
+    })();
+
+    compiledDistBuildInFlight = { filesHash, promise };
+    try {
+      return await promise;
+    } finally {
+      if (compiledDistBuildInFlight?.promise === promise) {
+        compiledDistBuildInFlight = null;
+      }
+    }
+  }
+
+  async function getOrBuildWispbyteIndexJs(filesHash: string, serverTsPath: string): Promise<string | undefined> {
+    if (compiledWispbyteCache?.filesHash === filesHash && compiledWispbyteCache.indexJsCode) {
+      return compiledWispbyteCache.indexJsCode;
+    }
+    if (compiledIndexBuildInFlight && compiledIndexBuildInFlight.filesHash === filesHash) {
+      return await compiledIndexBuildInFlight.promise;
+    }
+
+    const promise = (async () => {
+      const esbuildMod = 'esbuild';
+      const esbuild = await import(/* @vite-ignore */ esbuildMod);
+      const compiled = await esbuild.build({
+        entryPoints: [serverTsPath],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        target: 'node22',
+        write: false,
+        external: ['express', 'ws', 'qrcode', 'jszip', 'dotenv', 'vite', 'esbuild'],
+      });
+      const code = compiled.outputFiles?.[0]?.text;
+      if (code) {
+        if (compiledWispbyteCache?.filesHash === filesHash) {
+          compiledWispbyteCache.indexJsCode = code;
+        } else {
+          compiledWispbyteCache = { filesHash, indexJsCode: code };
+        }
+      }
+      return code;
+    })();
+
+    compiledIndexBuildInFlight = { filesHash, promise };
+    try {
+      return await promise;
+    } finally {
+      if (compiledIndexBuildInFlight?.promise === promise) {
+        compiledIndexBuildInFlight = null;
+      }
+    }
+  }
+
   const wispbyteZipCache = new Map<string, CachedWispbyteZip>();
   const wispbyteBuildInFlight = new Map<
     string,
@@ -4493,7 +4607,6 @@ async function startServer(): Promise<void> {
     | { ok: false; status: number; error: string; needsUpdate?: boolean }
   > {
     const serverTsPath = path.resolve(ROOT_DIR, 'server.ts');
-    const fallbackDistDir = path.resolve(ROOT_DIR, 'dist');
     const envExamplePath = path.resolve(ROOT_DIR, '.env.example');
     const snapshot = computeWorkspaceBackendSnapshot();
     if (snapshot.mode !== 'workspace' || !fs.existsSync(serverTsPath)) {
@@ -4552,49 +4665,27 @@ async function startServer(): Promise<void> {
       | { ok: true; data: CachedWispbyteZip }
       | { ok: false; status: number; error: string; needsUpdate?: boolean }
     > => {
-      const wispbyteDistDir = path.resolve(ROOT_DIR, `.wispbyte-dist-${isDelta ? 'delta' : 'full'}`);
       try {
         const zip = new JSZip();
         const includedFiles: string[] = [];
 
         let nextDistAssetHashes: Record<string, string> | undefined = lastExport?.distAssetHashes;
         if (needDist) {
-          let builtDistDir = fallbackDistDir;
-          if (process.env.NEXUS_SKIP_VITE !== 'true' && fs.existsSync(path.resolve(ROOT_DIR, 'vite.config.ts'))) {
-            const viteMod = 'vite';
-            const { build } = await import(/* @vite-ignore */ viteMod);
-            await build({
-              root: ROOT_DIR,
-              logLevel: 'silent',
-              publicDir: hasNonAistudioPublicAssets() ? path.resolve(ROOT_DIR, 'public') : false,
-              build: {
-                outDir: wispbyteDistDir,
-                emptyOutDir: true,
-              },
-            });
-            builtDistDir = wispbyteDistDir;
-          }
-          if (fs.existsSync(builtDistDir)) {
-            const distRelFiles: string[] = [];
-            collectFilesRecursively(builtDistDir, builtDistDir, distRelFiles);
-            distRelFiles.sort();
-
+          const distFiles = await getOrBuildWispbyteDist(snapshot.filesHash);
+          if (distFiles.length > 0) {
             const currentDistHashes: Record<string, string> = {};
-            for (const rel of distRelFiles) {
-              const abs = path.resolve(builtDistDir, rel);
-              if (!abs.startsWith(builtDistDir + path.sep)) continue;
-              currentDistHashes[rel] = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+            for (const f of distFiles) {
+              currentDistHashes[f.rel] = f.sha256;
             }
             const prevDistHashes = isDelta ? (lastExport?.distAssetHashes ?? {}) : {};
             const distZip = zip.folder('dist');
             let addedDistCount = 0;
             if (distZip) {
-              for (const rel of distRelFiles) {
+              for (const f of distFiles) {
                 const hashChanged =
-                  !isDelta || !lastExport?.distAssetHashes || prevDistHashes[rel] !== currentDistHashes[rel];
-                if (hashChanged || rel === 'index.html') {
-                  const abs = path.resolve(builtDistDir, rel);
-                  distZip.file(rel, fs.readFileSync(abs));
+                  !isDelta || !lastExport?.distAssetHashes || prevDistHashes[f.rel] !== f.sha256;
+                if (hashChanged || f.rel === 'index.html') {
+                  distZip.file(f.rel, f.data);
                   addedDistCount++;
                 }
               }
@@ -4609,19 +4700,7 @@ async function startServer(): Promise<void> {
         }
 
         if (needIndexJs) {
-          const esbuildMod = 'esbuild';
-          const esbuild = await import(/* @vite-ignore */ esbuildMod);
-          const compiled = await esbuild.build({
-            entryPoints: [serverTsPath],
-            bundle: true,
-            platform: 'node',
-            format: 'esm',
-            target: 'node22',
-            write: false,
-            external: ['express', 'ws', 'qrcode', 'jszip', 'dotenv', 'vite', 'esbuild'],
-          });
-
-          const indexJsCode = compiled.outputFiles?.[0]?.text;
+          const indexJsCode = await getOrBuildWispbyteIndexJs(snapshot.filesHash, serverTsPath);
           if (!indexJsCode) {
             return { ok: false, status: 500, error: 'Gagal mengompilasi index.js untuk Wispbyte' };
           }
@@ -4712,10 +4791,6 @@ async function startServer(): Promise<void> {
           status: 500,
           error: err instanceof Error ? err.message : 'Gagal membuat paket ZIP Wispbyte',
         };
-      } finally {
-        if (fs.existsSync(wispbyteDistDir)) {
-          fs.rmSync(wispbyteDistDir, { recursive: true, force: true });
-        }
       }
     };
 

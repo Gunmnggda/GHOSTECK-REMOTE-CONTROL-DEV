@@ -111,18 +111,22 @@ function AppShell() {
       if (updateInfo.mode !== 'workspace' || !updateInfo.needsUpdate) return;
       if (warmedCacheHashRef.current === updateInfo.currentHash) return;
       warmedCacheHashRef.current = updateInfo.currentHash;
-      await prepareServerWispbyteCache(authToken, 'both');
-      const [fullRes, deltaRes] = await Promise.all([
-        preloadWispbyteZip(authToken, true),
-        updateInfo.lastExportedAt ? preloadWispbyteZip(authToken, false) : Promise.resolve(null),
-      ]);
-      if (fullRes.ok) {
-        setPreloadedFullZip(fullRes.zip);
-      }
-      if (deltaRes && deltaRes.ok) {
-        setPreloadedDeltaZip(deltaRes.zip);
-      } else {
-        setPreloadedDeltaZip(null);
+      try {
+        await prepareServerWispbyteCache(authToken, 'both');
+        const [fullRes, deltaRes] = await Promise.all([
+          preloadWispbyteZip(authToken, true),
+          updateInfo.lastExportedAt ? preloadWispbyteZip(authToken, false) : Promise.resolve(null),
+        ]);
+        if (fullRes.ok) {
+          setPreloadedFullZip(fullRes.zip);
+        }
+        if (deltaRes && deltaRes.ok) {
+          setPreloadedDeltaZip(deltaRes.zip);
+        } else {
+          setPreloadedDeltaZip(null);
+        }
+      } catch {
+        // ignore background preload network interruption
       }
     },
     []
@@ -288,13 +292,17 @@ function AppShell() {
 
   const handleAckBackendUpdate = async () => {
     if (!token) return;
-    const res = await fetch('/api/admin/backend-update-ack', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.status) setBackendUpdate(data.status as BackendUpdateStatus);
+    try {
+      const res = await fetch('/api/admin/backend-update-ack', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.status) setBackendUpdate(data.status as BackendUpdateStatus);
+      }
+    } catch {
+      setWispbyteError('Gagal menghubungi server saat menandai pembaruan.');
     }
   };
 
