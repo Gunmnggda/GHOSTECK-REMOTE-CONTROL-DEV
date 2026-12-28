@@ -1,11 +1,14 @@
 package com.nexusremote.controller.data.remote
 
+import com.nexusremote.controller.data.model.ActiveMessageState
 import com.nexusremote.controller.data.model.ActiveSessionInfo
 import com.nexusremote.controller.data.model.AppDailyLimitRule
 import com.nexusremote.controller.data.model.AppLockStatus
 import com.nexusremote.controller.data.model.AppScheduleRule
+import com.nexusremote.controller.data.model.AppUsageEntry
 import com.nexusremote.controller.data.model.AuditLogEntry
 import com.nexusremote.controller.data.model.AuthStatus
+import com.nexusremote.controller.data.model.DailyUsageRecord
 import com.nexusremote.controller.data.model.DeviceLocationInfo
 import com.nexusremote.controller.data.model.DeviceTelemetry
 import com.nexusremote.controller.data.model.FocusModeState
@@ -232,6 +235,36 @@ class NexusRestClient(rawBaseUrl: String) {
             .toRequestBody(jsonMediaType)
         return executePath(
             "/api/devices/$deviceId/focus-mode",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
+    suspend fun sendFullscreenMessage(
+        token: String,
+        deviceId: String,
+        title: String,
+        bodyText: String,
+        durationMinutes: Int = 0
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject()
+            .put("title", title)
+            .put("body", bodyText)
+            .put("durationMinutes", durationMinutes)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/message",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
+    suspend fun dismissFullscreenMessage(
+        token: String,
+        deviceId: String
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject().toString().toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/message/dismiss",
             { it.header("Authorization", "Bearer $token").post(body) }
         ) { json -> parseDevice(json.getJSONObject("device")) }
     }
@@ -639,6 +672,41 @@ class NexusRestClient(rawBaseUrl: String) {
             )
         } else FocusModeState()
 
+        val msgObj = d.optJSONObject("activeMessage")
+        val activeMessage = if (msgObj != null && msgObj.optString("body").isNotBlank()) {
+            ActiveMessageState(
+                id = msgObj.optString("id"),
+                title = msgObj.optString("title", "Pesan Penting"),
+                body = msgObj.optString("body"),
+                durationMinutes = msgObj.optInt("durationMinutes", 0),
+                startedAt = msgObj.optString("startedAt").takeIf { it.isNotBlank() && it != "null" },
+                endsAt = msgObj.optString("endsAt").takeIf { it.isNotBlank() && it != "null" },
+                sentBy = msgObj.optString("sentBy", "Pengendali")
+            )
+        } else null
+
+        val usageArr = d.optJSONArray("usageDays") ?: JSONArray()
+        val usageDays = List(usageArr.length()) { i ->
+            val u = usageArr.optJSONObject(i) ?: return@List null
+            val hArr = u.optJSONArray("hourlyMinutes") ?: JSONArray()
+            val hourly = List(hArr.length()) { hi -> hArr.optInt(hi, 0) }
+            val appsArr = u.optJSONArray("topApps") ?: JSONArray()
+            val topApps = List(appsArr.length()) { ai ->
+                val ao = appsArr.optJSONObject(ai) ?: return@List null
+                AppUsageEntry(
+                    packageName = ao.optString("packageName"),
+                    name = ao.optString("name", ao.optString("packageName")),
+                    minutes = ao.optInt("minutes", 0)
+                )
+            }.filterNotNull().filter { it.packageName.isNotBlank() }
+            DailyUsageRecord(
+                date = u.optString("date"),
+                screenMinutes = u.optInt("screenMinutes", 0),
+                hourlyMinutes = hourly,
+                topApps = topApps
+            )
+        }.filterNotNull().filter { it.date.isNotBlank() }
+
         return DeviceTelemetry(
             id = d.optString("id"),
             name = d.optString("name"),
@@ -698,7 +766,10 @@ class NexusRestClient(rawBaseUrl: String) {
             apps = apps,
             appSchedules = appSchedules,
             appDailyLimits = appDailyLimits,
-            focusMode = focusMode
+            focusMode = focusMode,
+            alarmActive = d.optBoolean("alarmActive", false),
+            activeMessage = activeMessage,
+            usageDays = usageDays
         )
     }
 

@@ -115,6 +115,29 @@ data class FocusModeState(
     val packages: List<String> = emptyList()
 )
 
+data class ActiveMessageState(
+    val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val durationMinutes: Int = 0,
+    val startedAt: String? = null,
+    val endsAt: String? = null,
+    val sentBy: String = ""
+)
+
+data class AppUsageEntry(
+    val packageName: String,
+    val name: String,
+    val minutes: Int
+)
+
+data class DailyUsageRecord(
+    val date: String,
+    val screenMinutes: Int,
+    val hourlyMinutes: List<Int> = emptyList(),
+    val topApps: List<AppUsageEntry> = emptyList()
+)
+
 data class DeviceTelemetry(
     val id: String,
     val name: String,
@@ -174,7 +197,10 @@ data class DeviceTelemetry(
     val apps: List<InstalledApp>,
     val appSchedules: List<AppScheduleRule> = emptyList(),
     val appDailyLimits: List<AppDailyLimitRule> = emptyList(),
-    val focusMode: FocusModeState = FocusModeState()
+    val focusMode: FocusModeState = FocusModeState(),
+    val alarmActive: Boolean = false,
+    val activeMessage: ActiveMessageState? = null,
+    val usageDays: List<DailyUsageRecord> = emptyList()
 )
 
 data class PairingSession(
@@ -336,6 +362,12 @@ object NexusIdText {
         "USER_DELETED" -> "Hapus Pengguna"
         "FLASHLIGHT_ON" -> "Nyalakan Senter"
         "FLASHLIGHT_OFF" -> "Matikan Senter"
+        "FIND_ALARM_ON" -> "Alarm Cari HP Aktif"
+        "FIND_ALARM_OFF" -> "Alarm Cari HP Dimatikan"
+        "FULLSCREEN_MESSAGE_SENT" -> "Pesan Fullscreen Dikirim"
+        "FULLSCREEN_MESSAGE_DISMISSED" -> "Pesan Fullscreen Dimatikan"
+        "SHOW_FULLSCREEN_MESSAGE" -> "Pesan Fullscreen"
+        "DISMISS_FULLSCREEN_MESSAGE" -> "Tutup Pesan Fullscreen"
         "VOLUME_UP" -> "Naikkan Volume"
         "VOLUME_DOWN" -> "Turunkan Volume"
         "VOLUME_MUTE" -> "Bisukan / Bunyikan Audio"

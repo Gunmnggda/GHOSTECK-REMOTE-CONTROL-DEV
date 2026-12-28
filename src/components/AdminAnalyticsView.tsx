@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, PowerOff, Search, ShieldCheck, Smartphone, Trash2, Wifi } from 'lucide-react';
 import type { ActiveSessionInfo, AuditLogEntry, DeviceTelemetry } from '../types/nexus';
+import { DeviceAdvancedControls } from './DeviceAdvancedControls';
 
 interface AdminAnalyticsViewProps {
   token: string;
@@ -29,6 +30,12 @@ const ACTION_LABELS: Record<string, string> = {
   LIVE_CONTROL_DENIED: 'Kontrol Layar Ditolak',
   LIVE_PERMISSION_REVOKED: 'Izin Kontrol Dicabut',
   LIVE_REPLAY_BLOCKED: 'Replay Kontrol Diblokir',
+  FIND_ALARM_ON: 'Alarm Cari HP Aktif',
+  FIND_ALARM_OFF: 'Alarm Cari HP Dimatikan',
+  FULLSCREEN_MESSAGE_SENT: 'Pesan Fullscreen Dikirim',
+  FULLSCREEN_MESSAGE_DISMISSED: 'Pesan Fullscreen Dimatikan',
+  SHOW_FULLSCREEN_MESSAGE: 'Tampilkan Pesan Fullscreen',
+  DISMISS_FULLSCREEN_MESSAGE: 'Tutup Pesan Fullscreen',
 };
 
 export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
@@ -197,6 +204,9 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
           )}
         </section>
       </div>
+
+      {/* Kendali Lanjutan (#2 Pesan Fullscreen, #3 Riwayat Lokasi, #4 Penggunaan, #5 Alarm Cari HP) */}
+      <DeviceAdvancedControls token={token} devices={devices} onRefreshAll={onRefreshAll} />
 
       {/* Sessions */}
       <section className="glass-panel p-5 sm:p-6 space-y-4">

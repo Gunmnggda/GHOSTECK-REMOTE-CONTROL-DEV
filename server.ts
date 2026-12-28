@@ -186,6 +186,23 @@ interface StoredDevice {
   lastLowBatteryAlertAt?: number | null;
   lastGpsOffAlertAt?: number | null;
   lastOfflineAlertAt?: number | null;
+  alarmActive?: boolean;
+  activeMessage?: {
+    id: string;
+    title: string;
+    body: string;
+    durationMinutes: number;
+    startedAt: string;
+    endsAt: string | null;
+    sentBy: string;
+  } | null;
+  usageDays?: {
+    date: string;
+    screenMinutes: number;
+    hourlyMinutes: number[];
+    topApps: { packageName: string; name: string; minutes: number }[];
+    updatedAt: string;
+  }[];
   apps: TargetAppInfo[];
 }
 
@@ -1017,6 +1034,11 @@ function sanitizeDeviceForClient(device: StoredDevice) {
           packages: Array.isArray(device.focusMode.packages) ? device.focusMode.packages : [],
         }
       : { active: false, startedAt: null, endsAt: null, packages: [] },
+    alarmActive: Boolean(device.alarmActive),
+    activeMessage: device.activeMessage && (!device.activeMessage.endsAt || Date.parse(device.activeMessage.endsAt) > Date.now())
+      ? device.activeMessage
+      : null,
+    usageDays: Array.isArray(device.usageDays) ? device.usageDays.slice(-7) : [],
     appLockerActive: Boolean(
       device.appLockerActive ?? (device.isDeviceOwner || device.hasAccessibilityPermission)
     ),
@@ -1082,17 +1104,22 @@ function applyLocationAndEvaluateGeofences(
   const distFromLast = lastHist
     ? haversineMeters(lastHist.latitude, lastHist.longitude, loc.latitude, loc.longitude)
     : Infinity;
-  const elapsedMs = lastHist ? Math.abs(Date.parse(loc.updatedAt) - Date.parse(lastHist.timestamp)) : Infinity;
-  if (!lastHist || distFromLast >= 12 || elapsedMs >= 30_000) {
+  const nowMs = Date.parse(loc.updatedAt) || Date.now();
+  const elapsedMs = lastHist ? Math.abs(nowMs - Date.parse(lastHist.timestamp)) : Infinity;
+  const sevenDaysAgoMs = nowMs - 7 * 24 * 60 * 60_000;
+  if (!lastHist || distFromLast >= 25 || elapsedMs >= 5 * 60_000) {
     device.locationHistory.push({
       latitude: loc.latitude,
       longitude: loc.longitude,
       accuracyMeters: loc.accuracyMeters,
       timestamp: loc.updatedAt,
     });
-    if (device.locationHistory.length > 30) {
-      device.locationHistory = device.locationHistory.slice(-30);
-    }
+    device.locationHistory = device.locationHistory
+      .filter((pt) => {
+        const ts = Date.parse(pt.timestamp);
+        return !Number.isFinite(ts) || ts >= sevenDaysAgoMs;
+      })
+      .slice(-250);
   }
 
   if (!Array.isArray(device.geofences) || device.geofences.length === 0) return;
@@ -3196,11 +3223,17 @@ async function startServer(): Promise<void> {
     }
 
     // Hardware & OS control commands require live WebSocket connection to Agent
+    const extraPayload: Record<string, unknown> = {};
+    if (action === 'FIND_ALARM_ON') {
+      const secs = Number(req.body?.durationSeconds || 120);
+      extraPayload.durationSeconds = Number.isFinite(secs) && secs > 0 ? Math.min(Math.round(secs), 300) : 120;
+    }
     const delivered = sendToAgent(device.id, {
       type: 'command:dispatch',
       commandId: crypto.randomUUID(),
       action,
       packageName: targetPackage,
+      ...extraPayload,
       issuedBy: session.label,
       timestamp: nowIso,
     });
@@ -3212,6 +3245,14 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    if (action === 'FIND_ALARM_ON') {
+      device.alarmActive = true;
+      saveStore(store);
+    } else if (action === 'FIND_ALARM_OFF') {
+      device.alarmActive = false;
+      saveStore(store);
+    }
+
     if (action !== 'REQUEST_TELEMETRY') {
       appendAudit({
         actorType: 'controller',
@@ -3221,8 +3262,15 @@ async function startServer(): Promise<void> {
         action,
         target: targetPackage || device.name,
         status: 'success',
-        details: `Dispatched ${action} to ${device.name}`,
-      });
+        details: action === 'FIND_ALARM_ON'
+          ? `Mode Cari HP & alarm kencang diaktifkan pada ${device.name}`
+          : action === 'FIND_ALARM_OFF'
+          ? `Alarm Cari HP dimatikan pada ${device.name}`
+          : `Dispatched ${action} to ${device.name}`,
+      }, device.ownerUserId);
+    }
+    if (action === 'FIND_ALARM_ON' || action === 'FIND_ALARM_OFF') {
+      broadcastToControllers({ type: 'device:updated', device: sanitizeDeviceForClient(device) }, device.ownerUserId);
     }
 
     const clientDev = sanitizeDeviceForClient(device);
@@ -3793,6 +3841,214 @@ async function startServer(): Promise<void> {
       timestamp: nowIso,
     }, device.ownerUserId);
     res.json({ ok: true, device: clientDev });
+  });
+
+  // Feature #2 (Modified): Fullscreen Message Overlay (manual or timed)
+  app.post('/api/devices/:id/message', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const title = String(req.body?.title || 'Pesan Penting').trim().slice(0, 80);
+    const body = String(req.body?.body || '').trim().slice(0, 600);
+    if (!body) {
+      res.status(400).json({ error: 'Isi pesan tidak boleh kosong' });
+      return;
+    }
+    const durationRaw = Number(req.body?.durationMinutes ?? 0);
+    const durationMinutes = Number.isFinite(durationRaw) && durationRaw > 0
+      ? Math.min(Math.round(durationRaw), 1440)
+      : 0;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const endsAt = durationMinutes > 0 ? new Date(nowMs + durationMinutes * 60_000).toISOString() : null;
+    const messageId = crypto.randomUUID();
+    device.activeMessage = {
+      id: messageId,
+      title: title || 'Pesan Penting',
+      body,
+      durationMinutes,
+      startedAt: nowIso,
+      endsAt,
+      sentBy: session.label,
+    };
+    saveStore(store);
+
+    const delivered = sendToAgent(device.id, {
+      type: 'command:dispatch',
+      commandId: crypto.randomUUID(),
+      action: 'SHOW_FULLSCREEN_MESSAGE',
+      messageId,
+      title: device.activeMessage.title,
+      body: device.activeMessage.body,
+      durationMinutes,
+      endsAt,
+      sentBy: session.label,
+      timestamp: nowIso,
+    });
+    const durLabel = durationMinutes > 0 ? `${durationMinutes} menit` : 'tutup manual';
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'FULLSCREEN_MESSAGE_SENT',
+      target: device.name,
+      status: delivered ? 'success' : 'blocked',
+      details: `Pesan fullscreen "${device.activeMessage.title}" dikirim ke ${device.name} (${durLabel})${delivered ? '' : ' — perangkat sedang offline'}`,
+    }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({ ok: true, delivered, device: clientDev });
+  });
+
+  app.post('/api/devices/:id/message/dismiss', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    device.activeMessage = null;
+    saveStore(store);
+    const delivered = sendToAgent(device.id, {
+      type: 'command:dispatch',
+      commandId: crypto.randomUUID(),
+      action: 'DISMISS_FULLSCREEN_MESSAGE',
+      issuedBy: session.label,
+      timestamp: nowIso,
+    });
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'FULLSCREEN_MESSAGE_DISMISSED',
+      target: device.name,
+      status: 'success',
+      details: `Pesan fullscreen dimatikan pada ${device.name}`,
+    }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({ ok: true, delivered, device: clientDev });
+  });
+
+  // Feature #3: Location History & Daily Route Timeline (1-7 days)
+  app.get('/api/devices/:id/location-history', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const daysReq = Number(req.query.days || 1);
+    const days = Math.max(1, Math.min(7, Number.isFinite(daysReq) ? Math.round(daysReq) : 1));
+    const cutoffMs = Date.now() - days * 24 * 60 * 60_000;
+    const allPts = Array.isArray(device.locationHistory) ? device.locationHistory : [];
+    const points = allPts
+      .filter((pt) => {
+        const ts = Date.parse(pt.timestamp);
+        return Number.isFinite(ts) && ts >= cutoffMs;
+      })
+      .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+
+    let totalMeters = 0;
+    for (let i = 1; i < points.length; i++) {
+      totalMeters += haversineMeters(
+        points[i - 1].latitude,
+        points[i - 1].longitude,
+        points[i].latitude,
+        points[i].longitude
+      );
+    }
+    res.json({
+      days,
+      points,
+      totalPoints: points.length,
+      totalDistanceKm: Number((totalMeters / 1000).toFixed(2)),
+    });
+  });
+
+  // Feature #4: Daily & Weekly Usage Report
+  app.get('/api/devices/:id/usage-report', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const yestKey = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const records = Array.isArray(device.usageDays) ? [...device.usageDays].sort((a, b) => a.date.localeCompare(b.date)) : [];
+    const today = records.find((r) => r.date === todayKey) || {
+      date: todayKey,
+      screenMinutes: 0,
+      hourlyMinutes: Array(24).fill(0),
+      topApps: [],
+      updatedAt: new Date().toISOString(),
+    };
+    const yesterday = records.find((r) => r.date === yestKey) || null;
+    const deltaMinutes = yesterday ? today.screenMinutes - yesterday.screenMinutes : 0;
+    const deltaPercent = yesterday && yesterday.screenMinutes > 0
+      ? Math.round((deltaMinutes / yesterday.screenMinutes) * 100)
+      : null;
+
+    const last7 = records.slice(-7);
+    const weeklyTotalMinutes = last7.reduce((sum, r) => sum + (r.screenMinutes || 0), 0);
+    const appTotals = new Map<string, { packageName: string; name: string; minutes: number }>();
+    for (const day of last7) {
+      for (const appItem of day.topApps || []) {
+        const cur = appTotals.get(appItem.packageName) || { packageName: appItem.packageName, name: appItem.name, minutes: 0 };
+        cur.minutes += appItem.minutes || 0;
+        appTotals.set(appItem.packageName, cur);
+      }
+    }
+    const weeklyTopApps = Array.from(appTotals.values())
+      .sort((a, b) => b.minutes - a.minutes)
+      .slice(0, 8);
+
+    const hours = Array.isArray(today.hourlyMinutes) && today.hourlyMinutes.length === 24
+      ? today.hourlyMinutes
+      : Array(24).fill(0);
+    let peakHour = 0;
+    let peakVal = -1;
+    hours.forEach((v, idx) => {
+      if (v > peakVal) {
+        peakVal = v;
+        peakHour = idx;
+      }
+    });
+
+    res.json({
+      today,
+      yesterday,
+      deltaMinutes,
+      deltaPercent,
+      weeklyTotalMinutes,
+      dailySeries: last7,
+      topAppsToday: (today.topApps || []).slice(0, 8),
+      weeklyTopApps,
+      peakHour: peakVal > 0 ? peakHour : null,
+    });
   });
 
   app.post('/api/agent/heartbeat', requireAgentAuth, (req, res) => {
@@ -4933,6 +5189,36 @@ async function startServer(): Promise<void> {
               if (typeof msg.accessibilityStatusReason === 'string' || msg.accessibilityStatusReason === null) {
                 device.accessibilityStatusReason = msg.accessibilityStatusReason;
               }
+              if (typeof msg.alarmActive === 'boolean') {
+                device.alarmActive = msg.alarmActive;
+              }
+              if (msg.usageToday && typeof msg.usageToday === 'object') {
+                const u = msg.usageToday as Record<string, unknown>;
+                const dateStr = typeof u.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(u.date)
+                  ? u.date
+                  : nowFrameIso.slice(0, 10);
+                const screenMinutes = Math.max(0, Math.min(1440, Math.round(Number(u.screenMinutes || 0))));
+                const hourlyMinutes = Array.isArray(u.hourlyMinutes) && u.hourlyMinutes.length === 24
+                  ? u.hourlyMinutes.map((x: unknown) => Math.max(0, Math.min(60, Math.round(Number(x || 0)))))
+                  : Array(24).fill(0);
+                const topApps = Array.isArray(u.topApps)
+                  ? u.topApps
+                      .filter((a: unknown): a is Record<string, unknown> => Boolean(a) && typeof a === 'object')
+                      .map((a) => ({
+                        packageName: String(a.packageName || '').slice(0, 120),
+                        name: String(a.name || a.packageName || 'Aplikasi').slice(0, 60),
+                        minutes: Math.max(0, Math.min(1440, Math.round(Number(a.minutes || 0)))),
+                      }))
+                      .filter((a) => a.packageName && a.minutes > 0)
+                      .slice(0, 12)
+                  : [];
+                if (!Array.isArray(device.usageDays)) device.usageDays = [];
+                const idx = device.usageDays.findIndex((d) => d.date === dateStr);
+                const rec = { date: dateStr, screenMinutes, hourlyMinutes, topApps, updatedAt: nowFrameIso };
+                if (idx >= 0) device.usageDays[idx] = rec;
+                else device.usageDays.push(rec);
+                device.usageDays = device.usageDays.sort((a, b) => a.date.localeCompare(b.date)).slice(-7);
+              }
               device.lastSyncAt = nowFrameIso;
 
               // Detect revoked Accessibility permission while not Device Owner
@@ -5692,6 +5978,21 @@ async function startServer(): Promise<void> {
         const endMs = Date.parse(dev.focusMode.endsAt);
         if (Number.isFinite(endMs) && now >= endMs) {
           disableFocusModeForDevice(dev, 'system', 'NEXUS Timer', 'Durasi Mode Fokus selesai');
+        }
+      }
+      if (dev.activeMessage?.endsAt) {
+        const msgEndMs = Date.parse(dev.activeMessage.endsAt);
+        if (Number.isFinite(msgEndMs) && now >= msgEndMs) {
+          dev.activeMessage = null;
+          saveStore(store);
+          sendToAgent(dev.id, {
+            type: 'command:dispatch',
+            commandId: crypto.randomUUID(),
+            action: 'DISMISS_FULLSCREEN_MESSAGE',
+            issuedBy: 'NEXUS Timer',
+            timestamp: new Date(now).toISOString(),
+          });
+          broadcastToControllers({ type: 'device:updated', device: sanitizeDeviceForClient(dev) }, dev.ownerUserId);
         }
       }
       if (!agentSockets.has(dev.id)) {

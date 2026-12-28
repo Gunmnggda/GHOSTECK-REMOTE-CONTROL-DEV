@@ -388,7 +388,11 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onOpenDeviceMonitor = { navigateTopLevel(NexusRoutes.DEVICE_MONITOR) },
                                         onOpenLiveScreen = { navigateTopLevel(NexusRoutes.LIVE_SCREEN) },
-                                        onReconnectDevice = viewModel::reconnectDevice
+                                        onReconnectDevice = viewModel::reconnectDevice,
+                                        onSendMessage = { devId, title, body, mins ->
+                                            viewModel.sendFullscreenMessage(devId, title, body, mins)
+                                        },
+                                        onDismissMessage = viewModel::dismissFullscreenMessage
                                     )
                                 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,13 +26,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -46,6 +51,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +85,9 @@ fun RemoteControlScreen(
     onCommand: (action: String, packageName: String?) -> Unit,
     onOpenDeviceMonitor: () -> Unit,
     onOpenLiveScreen: () -> Unit = {},
-    onReconnectDevice: (deviceId: String) -> Unit = {}
+    onReconnectDevice: (deviceId: String) -> Unit = {},
+    onSendMessage: (deviceId: String, title: String, body: String, durationMinutes: Int) -> Unit = { _, _, _, _ -> },
+    onDismissMessage: (deviceId: String) -> Unit = {}
 ) {
     if (device == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -106,6 +115,7 @@ fun RemoteControlScreen(
                 GlassSubNavBar(
                     tabs = listOf(
                         SubPanelTab("hardware", "Senter & Audio"),
+                        SubPanelTab("message", "Pesan Layar"),
                         SubPanelTab("connectivity", "Konektivitas"),
                         SubPanelTab("power", "Layar & Daya"),
                         SubPanelTab("launcher", "Buka Aplikasi")
@@ -217,6 +227,70 @@ fun RemoteControlScreen(
         }
 
         if (activePanel == "hardware") {
+            // Mode Darurat #5: Cari HP & Alarm Kencang + Kedip Senter
+            item {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    accent = if (device.alarmActive) NexusColors.RoseAlert else NexusColors.AmberWarn
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (device.alarmActive) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                                contentDescription = null,
+                                tint = if (device.alarmActive) NexusColors.RoseAlert else NexusColors.AmberWarn
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Cari HP & Alarm Kencang", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                Text(
+                                    text = if (device.alarmActive) {
+                                        "ALARM & KEDIP SENTER SEDANG AKTIF!"
+                                    } else {
+                                        "Bunyikan alarm maksimal (tembus senyap) & kedipkan senter untuk menemukan HP."
+                                    },
+                                    fontSize = 11.5.sp,
+                                    color = if (device.alarmActive) NexusColors.RoseAlert else NexusColors.TextMuted
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { onCommand("FIND_ALARM_ON", null) },
+                                enabled = device.online && !device.alarmActive,
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NexusColors.RoseAlert,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Bunyikan Alarm", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { onCommand("FIND_ALARM_OFF", null) },
+                                enabled = device.online,
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Rounded.NotificationsOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Matikan Alarm", fontSize = 11.5.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -299,6 +373,202 @@ fun RemoteControlScreen(
                                 Icon(Icons.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text(if (device.isMuted) "Bunyikan" else "Bisukan", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activePanel == "message") {
+            item {
+                var msgTitle by remember { mutableStateOf("Pesan Penting") }
+                var msgBody by remember { mutableStateOf("") }
+                var selectedDuration by remember { mutableStateOf(0) } // 0 = manual
+                val activeMsg = device.activeMessage
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = NexusColors.TextPrimary,
+                    unfocusedTextColor = NexusColors.TextPrimary,
+                    focusedBorderColor = NexusColors.CyanAccent,
+                    unfocusedBorderColor = Color(0x38FFFFFF),
+                    focusedLabelColor = NexusColors.CyanAccent,
+                    unfocusedLabelColor = NexusColors.TextMuted
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (activeMsg != null) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.RoseAlert) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Campaign,
+                                        contentDescription = null,
+                                        tint = NexusColors.RoseAlert
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Pesan Fullscreen Sedang Aktif",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = NexusColors.RoseAlert
+                                        )
+                                        Text(
+                                            text = if (activeMsg.durationMinutes > 0 && !activeMsg.endsAt.isNullOrBlank()) {
+                                                "Otomatis mati pada ${activeMsg.endsAt}"
+                                            } else {
+                                                "Mode Manual · Tetap tampil sampai dimatikan"
+                                            },
+                                            fontSize = 11.sp,
+                                            color = NexusColors.TextMuted
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                        .border(1.dp, NexusColors.RoseAlert.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = activeMsg.title,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = activeMsg.body,
+                                        fontSize = 12.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                                Button(
+                                    onClick = { onDismissMessage(device.id) },
+                                    enabled = device.online,
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.RoseAlert,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Matikan Pesan Sekarang", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.CyanAccent) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Campaign,
+                                    contentDescription = null,
+                                    tint = NexusColors.CyanAccent
+                                )
+                                Column {
+                                    Text("Pesan Fullscreen Layar Instan", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text(
+                                        text = "Tampilkan pesan layar penuh di HP target. Dapat dimatikan manual atau otomatis sesuai timer.",
+                                        fontSize = 11.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = msgTitle,
+                                onValueChange = { if (it.length <= 64) msgTitle = it },
+                                label = { Text("Judul Pesan") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = msgBody,
+                                onValueChange = { if (it.length <= 500) msgBody = it },
+                                label = { Text("Isi Pesan Fullscreen") },
+                                minLines = 3,
+                                maxLines = 5,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Text(
+                                text = "Durasi Tampilan",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = NexusColors.TextPrimary
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    0 to "Manual",
+                                    5 to "5m",
+                                    15 to "15m",
+                                    30 to "30m",
+                                    60 to "60m"
+                                ).forEach { (mins, label) ->
+                                    val selected = selectedDuration == mins
+                                    if (selected) {
+                                        Button(
+                                            onClick = { selectedDuration = mins },
+                                            modifier = Modifier.weight(1f).height(38.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = NexusColors.CyanAccent,
+                                                contentColor = NexusColors.CanvasDeep
+                                            )
+                                        ) {
+                                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { selectedDuration = mins },
+                                            modifier = Modifier.weight(1f).height(38.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(label, fontSize = 11.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val t = msgTitle.trim().ifBlank { "Pesan Penting" }
+                                    val b = msgBody.trim()
+                                    if (b.isNotEmpty()) {
+                                        onSendMessage(device.id, t, b, selectedDuration)
+                                        msgBody = ""
+                                    }
+                                },
+                                enabled = device.online && msgBody.trim().isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NexusColors.CyanAccent,
+                                    contentColor = NexusColors.CanvasDeep
+                                )
+                            ) {
+                                Icon(Icons.Rounded.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Tampilkan Fullscreen", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                             }
                         }
                     }

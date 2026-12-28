@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLocationAlt
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
@@ -44,10 +46,12 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
@@ -108,7 +112,10 @@ import com.nexusremote.controller.ui.theme.LocalGlassConfig
 import com.nexusremote.controller.ui.theme.NexusColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -235,6 +242,7 @@ fun DeviceMonitorScreen(
             GlassSubNavBar(
                 tabs = listOf(
                     SubPanelTab("overview", "Ringkasan & Baterai"),
+                    SubPanelTab("usage", "Penggunaan"),
                     SubPanelTab("memory", "RAM & Storage"),
                     SubPanelTab("network", "Jaringan & Layanan"),
                     SubPanelTab("gps", "Lokasi & Geofence"),
@@ -864,6 +872,378 @@ fun DeviceMonitorScreen(
                     }
                 }
             }
+
+            item {
+                var selectedHistoryDays by remember { mutableStateOf(1) }
+                val filteredHistory = remember(device.locationHistory, selectedHistoryDays) {
+                    val cutoffMs = System.currentTimeMillis() - (selectedHistoryDays * 24L * 60L * 60L * 1000L)
+                    device.locationHistory.filter { pt ->
+                        val ts = parseIsoMillis(pt.timestamp)
+                        ts == null || ts >= cutoffMs
+                    }
+                }
+                val totalDistanceKm = remember(filteredHistory) {
+                    computeRouteDistanceKm(filteredHistory)
+                }
+
+                MonitorSectionCard(
+                    title = "Riwayat Lokasi & Rute Harian",
+                    icon = Icons.Rounded.Schedule,
+                    accent = NexusColors.VioletAccent
+                ) {
+                    Text(
+                        text = "Jejak pergerakan tersimpan otomatis hingga 7 hari (maks. 250 titik posisi).",
+                        fontSize = 11.sp,
+                        color = NexusColors.TextMuted
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(1 to "1 Hari", 3 to "3 Hari", 7 to "7 Hari").forEach { (days, label) ->
+                            val selected = selectedHistoryDays == days
+                            if (selected) {
+                                Button(
+                                    onClick = { selectedHistoryDays = days },
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.VioletAccent,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { selectedHistoryDays = days },
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text(label, fontSize = 11.5.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text("Total Titik", fontSize = 10.5.sp, color = NexusColors.TextMuted)
+                            Text("${filteredHistory.size} posisi", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text("Estimasi Jarak", fontSize = 10.5.sp, color = NexusColors.TextMuted)
+                            Text(
+                                "${String.format(Locale.US, "%.2f", totalDistanceKm)} km",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NexusColors.CyanAccent
+                            )
+                        }
+                    }
+
+                    if (filteredHistory.isEmpty()) {
+                        Text(
+                            text = "Belum ada riwayat rute pada rentang $selectedHistoryDays hari terakhir.",
+                            fontSize = 12.sp,
+                            color = NexusColors.TextMuted
+                        )
+                    } else {
+                        val newestFirst = filteredHistory.asReversed().take(25)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            newestFirst.forEachIndexed { idx, pt ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(NexusColors.InnerSurface, RoundedCornerShape(11.dp))
+                                        .border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(11.dp))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(
+                                                if (idx == 0) NexusColors.EmeraldOk else NexusColors.VioletAccent.copy(alpha = 0.8f),
+                                                CircleShape
+                                            )
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = formatShortTimestampId(pt.timestamp),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NexusColors.TextPrimary
+                                        )
+                                        Text(
+                                            text = "${String.format(Locale.US, "%.5f", pt.latitude)}, ${String.format(Locale.US, "%.5f", pt.longitude)} · ±${pt.accuracyMeters?.roundToInt() ?: "-"} m",
+                                            fontSize = 10.5.sp,
+                                            color = NexusColors.TextMuted
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                val uri = Uri.parse("geo:${pt.latitude},${pt.longitude}?q=${pt.latitude},${pt.longitude}(${Uri.encode(device.name)})")
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Peta", fontSize = 11.sp, color = NexusColors.CyanAccent)
+                                    }
+                                }
+                            }
+                            if (filteredHistory.size > 25) {
+                                Text(
+                                    text = "Menampilkan 25 titik terbaru dari ${filteredHistory.size} titik tersimpan.",
+                                    fontSize = 10.5.sp,
+                                    color = NexusColors.TextMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activePanel == "usage" || activePanel == "all") {
+            item {
+                val sortedDays = remember(device.usageDays) {
+                    device.usageDays.sortedBy { it.date }.takeLast(7)
+                }
+                val todayRecord = sortedDays.lastOrNull()
+                val yesterdayRecord = if (sortedDays.size >= 2) sortedDays[sortedDays.size - 2] else null
+                val todayMinutes = todayRecord?.screenMinutes ?: 0
+                val yesterdayMinutes = yesterdayRecord?.screenMinutes ?: 0
+                val weeklyTotalMinutes = sortedDays.sumOf { it.screenMinutes }
+                val deltaMinutes = todayMinutes - yesterdayMinutes
+                val peakHour = remember(todayRecord) {
+                    val hours = todayRecord?.hourlyMinutes.orEmpty()
+                    if (hours.isEmpty()) null
+                    else {
+                        val maxIdx = hours.indices.maxByOrNull { hours[it] } ?: 0
+                        if (hours[maxIdx] > 0) maxIdx to hours[maxIdx] else null
+                    }
+                }
+                val maxDayMins = (sortedDays.maxOfOrNull { it.screenMinutes } ?: 1).coerceAtLeast(1)
+
+                MonitorSectionCard(
+                    title = "Laporan Penggunaan Harian & Mingguan",
+                    icon = Icons.Rounded.Analytics,
+                    accent = NexusColors.CyanAccent
+                ) {
+                    if (sortedDays.isEmpty()) {
+                        Text(
+                            text = "Data penggunaan layar belum tersedia dari HP Agen. Pastikan izin \"Akses Penggunaan\" (Usage Access) aktif untuk NEXUS di pengaturan HP target.",
+                            fontSize = 12.sp,
+                            color = NexusColors.AmberWarn
+                        )
+                    } else {
+                        // Ringkasan Hari Ini vs Kemarin & Total 7 Hari
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                    .border(1.dp, NexusColors.CyanAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text("Hari Ini", fontSize = 10.5.sp, color = NexusColors.TextMuted)
+                                Text(
+                                    formatMinutesDuration(todayMinutes),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NexusColors.CyanAccent
+                                )
+                                Text(
+                                    text = when {
+                                        yesterdayRecord == null -> "Belum ada pembanding"
+                                        deltaMinutes > 0 -> "+${formatMinutesDuration(deltaMinutes)} dari kemarin"
+                                        deltaMinutes < 0 -> "-${formatMinutesDuration(-deltaMinutes)} dari kemarin"
+                                        else -> "Sama dengan kemarin"
+                                    },
+                                    fontSize = 9.5.sp,
+                                    color = if (deltaMinutes > 0) NexusColors.AmberWarn else NexusColors.EmeraldOk
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                    .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(12.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text("Total 7 Hari", fontSize = 10.5.sp, color = NexusColors.TextMuted)
+                                Text(
+                                    formatMinutesDuration(weeklyTotalMinutes),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NexusColors.TextPrimary
+                                )
+                                Text(
+                                    text = peakHour?.let { (hr, m) ->
+                                        "Puncak: ${String.format(Locale.US, "%02d:00", hr)} (${m}m)"
+                                    } ?: "Rata-rata ${formatMinutesDuration(weeklyTotalMinutes / sortedDays.size)}",
+                                    fontSize = 9.5.sp,
+                                    color = NexusColors.TextMuted
+                                )
+                            }
+                        }
+
+                        // Perbandingan Hari Ini vs Kemarin bar
+                        if (yesterdayRecord != null) {
+                            val pairMax = maxOf(todayMinutes, yesterdayMinutes, 1)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Perbandingan Hari Ini vs Kemarin", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Hari ini", fontSize = 10.5.sp, color = NexusColors.TextMuted, modifier = Modifier.width(54.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (todayMinutes.toFloat() / pairMax).coerceIn(0f, 1f) },
+                                        modifier = Modifier.weight(1f).height(8.dp),
+                                        color = NexusColors.CyanAccent,
+                                        trackColor = Color(0x28FFFFFF)
+                                    )
+                                    Text(formatMinutesDuration(todayMinutes), fontSize = 10.5.sp, color = NexusColors.TextPrimary, modifier = Modifier.width(52.dp))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Kemarin", fontSize = 10.5.sp, color = NexusColors.TextMuted, modifier = Modifier.width(54.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (yesterdayMinutes.toFloat() / pairMax).coerceIn(0f, 1f) },
+                                        modifier = Modifier.weight(1f).height(8.dp),
+                                        color = NexusColors.VioletAccent,
+                                        trackColor = Color(0x28FFFFFF)
+                                    )
+                                    Text(formatMinutesDuration(yesterdayMinutes), fontSize = 10.5.sp, color = NexusColors.TextMuted, modifier = Modifier.width(52.dp))
+                                }
+                            }
+                        }
+
+                        // Grafik Batang 7 Hari
+                        Spacer(Modifier.height(2.dp))
+                        Text("Grafik Waktu Layar (${sortedDays.size} Hari)", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(104.dp)
+                                .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            sortedDays.forEachIndexed { idx, rec ->
+                                val ratio = (rec.screenMinutes.toFloat() / maxDayMins).coerceIn(0.06f, 1f)
+                                val isToday = idx == sortedDays.lastIndex
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
+                                    Text(
+                                        text = "${rec.screenMinutes}m",
+                                        fontSize = 9.sp,
+                                        color = if (isToday) NexusColors.CyanAccent else NexusColors.TextMuted,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.72f)
+                                            .height((56f * ratio).dp)
+                                            .background(
+                                                if (isToday) NexusColors.CyanAccent else NexusColors.BlueAccent.copy(alpha = 0.65f),
+                                                RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+                                            )
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = rec.date.takeLast(5),
+                                        fontSize = 8.5.sp,
+                                        color = NexusColors.TextMuted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Aplikasi Paling Sering Dipakai (Hari Ini)
+                        val topApps = todayRecord?.topApps.orEmpty()
+                        if (topApps.isNotEmpty()) {
+                            val maxAppMins = (topApps.maxOfOrNull { it.minutes } ?: 1).coerceAtLeast(1)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Apps, contentDescription = null, tint = NexusColors.EmeraldOk, modifier = Modifier.size(16.dp))
+                                Text("Aplikasi Paling Sering Dipakai", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                topApps.take(8).forEach { app ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(NexusColors.InnerSurface, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = app.name,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = NexusColors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = formatMinutesDuration(app.minutes),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NexusColors.EmeraldOk
+                                            )
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { (app.minutes.toFloat() / maxAppMins).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp),
+                                            color = NexusColors.EmeraldOk,
+                                            trackColor = Color(0x22FFFFFF)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item {
@@ -1231,4 +1611,48 @@ private fun formatUptime(uptimeMs: Long): String {
     val mins = (totalSec % 3600L) / 60L
     val secs = totalSec % 60L
     return "${hours}j ${mins}m ${secs}d"
+}
+
+private fun parseIsoMillis(raw: String): Long? {
+    if (raw.isBlank()) return null
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX"
+    )
+    for (pat in patterns) {
+        val parsed = runCatching {
+            SimpleDateFormat(pat, Locale.US).apply {
+                if (pat.endsWith("'Z'")) timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(raw)?.time
+        }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
+}
+
+private fun formatShortTimestampId(raw: String): String {
+    val ms = parseIsoMillis(raw) ?: return raw.ifBlank { "-" }
+    return runCatching {
+        SimpleDateFormat("dd MMM · HH:mm:ss", Locale("id", "ID")).format(Date(ms))
+    }.getOrDefault(raw)
+}
+
+private fun formatMinutesDuration(minutes: Int): String {
+    val safe = minutes.coerceAtLeast(0)
+    val h = safe / 60
+    val m = safe % 60
+    return if (h > 0) "${h}j ${m}m" else "${m}m"
+}
+
+private fun computeRouteDistanceKm(points: List<LocationHistoryPoint>): Double {
+    if (points.size < 2) return 0.0
+    var totalMeters = 0.0
+    for (i in 1 until points.size) {
+        val a = points[i - 1]
+        val b = points[i]
+        totalMeters += haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude)
+    }
+    return totalMeters / 1000.0
 }

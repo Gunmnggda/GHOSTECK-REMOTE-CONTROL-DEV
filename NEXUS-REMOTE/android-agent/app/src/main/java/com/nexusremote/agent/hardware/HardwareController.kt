@@ -2,6 +2,8 @@ package com.nexusremote.agent.hardware
 
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,7 +12,11 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -28,7 +34,11 @@ import com.nexusremote.agent.service.NexusAccessibilityService
 import com.nexusremote.agent.service.NexusDeviceAdminReceiver
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 class HardwareController(private val context: Context) {
@@ -45,6 +55,18 @@ class HardwareController(private val context: Context) {
     @Volatile
     var flashlightOn: Boolean = false
         private set
+
+    @Volatile
+    var alarmActive: Boolean = false
+        private set
+
+    private var alarmPlayer: MediaPlayer? = null
+    private var alarmToneGen: ToneGenerator? = null
+    private var alarmOriginalVolume: Int? = null
+    private var alarmStrobeThread: Thread? = null
+    private val alarmRunning = AtomicBoolean(false)
+    private var lastUsageReportAtMs: Long = 0L
+    private var cachedUsageTodayJson: JSONObject? = null
 
     private val baseCriticalPackages = setOf(
         "android",
@@ -141,6 +163,169 @@ class HardwareController(private val context: Context) {
             flashlightOn = enabled
             true
         }.getOrDefault(false)
+    }
+
+    fun startFindAlarm(durationSeconds: Int = 120): Boolean {
+        val safeSecs = durationSeconds.coerceIn(10, 300)
+        stopFindAlarm()
+        return runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            alarmOriginalVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+            runCatching {
+                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0)
+            }
+
+            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+
+            if (alarmUri != null) {
+                val mp = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    setDataSource(context, alarmUri)
+                    isLooping = true
+                    prepare()
+                    start()
+                }
+                alarmPlayer = mp
+            } else {
+                alarmToneGen = ToneGenerator(AudioManager.STREAM_ALARM, 100).also {
+                    it.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, safeSecs * 1000)
+                }
+            }
+
+            alarmRunning.set(true)
+            alarmActive = true
+            val endAtMs = SystemClock.elapsedRealtime() + safeSecs * 1000L
+            alarmStrobeThread = Thread {
+                var torch = false
+                while (alarmRunning.get() && SystemClock.elapsedRealtime() < endAtMs) {
+                    torch = !torch
+                    setFlashlight(torch)
+                    runCatching { Thread.sleep(360L) }
+                }
+                if (alarmRunning.get()) {
+                    stopFindAlarm()
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            true
+        }.getOrElse {
+            stopFindAlarm()
+            false
+        }
+    }
+
+    fun stopFindAlarm(): Boolean {
+        alarmRunning.set(false)
+        alarmActive = false
+        runCatching { alarmStrobeThread?.interrupt() }
+        alarmStrobeThread = null
+        runCatching {
+            alarmPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        }
+        alarmPlayer = null
+        runCatching {
+            alarmToneGen?.stopTone()
+            alarmToneGen?.release()
+        }
+        alarmToneGen = null
+        alarmOriginalVolume?.let { orig ->
+            runCatching { audioManager.setStreamVolume(AudioManager.STREAM_ALARM, orig, 0) }
+        }
+        alarmOriginalVolume = null
+        setFlashlight(false)
+        return true
+    }
+
+    private fun buildUsageTodayJson(force: Boolean = false): JSONObject? {
+        val nowMs = System.currentTimeMillis()
+        if (!force && cachedUsageTodayJson != null && nowMs - lastUsageReportAtMs < 45_000L) {
+            return cachedUsageTodayJson
+        }
+        val result = runCatching {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val startMs = cal.timeInMillis
+            val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, nowMs).orEmpty()
+            val appMinutesMap = HashMap<String, Long>()
+            for (s in stats) {
+                val fg = s.totalTimeInForeground
+                if (fg >= 30_000L && s.packageName != context.packageName) {
+                    appMinutesMap[s.packageName] = (appMinutesMap[s.packageName] ?: 0L) + fg
+                }
+            }
+            val hourlyMs = LongArray(24)
+            runCatching {
+                val events = usm.queryEvents(startMs, nowMs)
+                val ev = UsageEvents.Event()
+                var lastFgStart = 0L
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(ev)
+                    @Suppress("DEPRECATION")
+                    if (ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND || ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                        lastFgStart = ev.timeStamp
+                    } else if (
+                        (ev.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND || ev.eventType == UsageEvents.Event.ACTIVITY_PAUSED) &&
+                        lastFgStart > 0L &&
+                        ev.timeStamp > lastFgStart
+                    ) {
+                        val dur = (ev.timeStamp - lastFgStart).coerceAtMost(2 * 60 * 60_000L)
+                        val hCal = Calendar.getInstance().apply { timeInMillis = lastFgStart }
+                        val hr = hCal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                        hourlyMs[hr] += dur
+                        lastFgStart = 0L
+                    }
+                }
+            }
+            val totalFgMs = appMinutesMap.values.sum()
+            val screenMinutes = (totalFgMs / 60_000L).toInt().coerceIn(0, 1440)
+            val topArr = JSONArray()
+            appMinutesMap.entries
+                .sortedByDescending { it.value }
+                .take(10)
+                .forEach { (pkg, ms) ->
+                    val mins = (ms / 60_000L).toInt()
+                    if (mins > 0) {
+                        topArr.put(
+                            JSONObject()
+                                .put("packageName", pkg)
+                                .put("name", getAppLabel(pkg))
+                                .put("minutes", mins)
+                        )
+                    }
+                }
+            val hourlyArr = JSONArray()
+            for (h in 0 until 24) {
+                hourlyArr.put((hourlyMs[h] / 60_000L).toInt().coerceIn(0, 60))
+            }
+            JSONObject()
+                .put("date", dateKey)
+                .put("screenMinutes", screenMinutes)
+                .put("hourlyMinutes", hourlyArr)
+                .put("topApps", topArr)
+        }.getOrNull()
+        if (result != null) {
+            cachedUsageTodayJson = result
+            lastUsageReportAtMs = nowMs
+        }
+        return cachedUsageTodayJson
     }
 
     fun volumeUp(): Int {
@@ -409,6 +594,8 @@ class HardwareController(private val context: Context) {
             .put("ramAvailableMb", ramAvailableMb)
             .put("ramUsedMb", ramUsedMb)
             .put("flashlightOn", flashlightOn)
+            .put("alarmActive", alarmActive)
+            .put("usageToday", buildUsageTodayJson() ?: JSONObject.NULL)
             .put("volumeLevel", getVolumePercent())
             .put("isMuted", isMuted())
             .put("isDeviceOwner", isDeviceOwner())

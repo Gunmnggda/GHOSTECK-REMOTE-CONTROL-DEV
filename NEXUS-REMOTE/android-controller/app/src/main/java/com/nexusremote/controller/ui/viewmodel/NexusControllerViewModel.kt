@@ -891,6 +891,31 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun sendFullscreenMessage(deviceId: String, title: String, body: String, durationMinutes: Int) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.sendFullscreenMessage(t, deviceId, title, body, durationMinutes)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    val dur = if (durationMinutes > 0) " ($durationMinutes menit)" else " (manual)"
+                    _statusMessage.value = "Pesan fullscreen dikirim ke ${updated.name}$dur"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mengirim pesan fullscreen" }
+        }
+    }
+
+    fun dismissFullscreenMessage(deviceId: String) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.dismissFullscreenMessage(t, deviceId)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = "Pesan fullscreen dimatikan pada ${updated.name}"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mematikan pesan fullscreen" }
+        }
+    }
+
     fun approvePairing(pairingId: String) {
         val t = _token.value ?: return
         viewModelScope.launch {

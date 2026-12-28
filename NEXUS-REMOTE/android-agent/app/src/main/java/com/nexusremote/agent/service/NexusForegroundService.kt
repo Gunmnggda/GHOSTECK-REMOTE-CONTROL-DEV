@@ -23,6 +23,7 @@ import com.nexusremote.agent.live.LiveProjectionVault
 import com.nexusremote.agent.location.AgentLocationSnapshot
 import com.nexusremote.agent.location.AgentLocationTracker
 import com.nexusremote.agent.security.AgentSecureStore
+import com.nexusremote.agent.ui.FullScreenMessageActivity
 import com.nexusremote.agent.ui.LiveScreenConsentActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -596,6 +597,49 @@ class NexusForegroundService : Service() {
                         commandSuccess = hardware.setFlashlight(false)
                         commandMessage = if (commandSuccess) "Senter dimatikan" else "Gagal mematikan senter"
                     }
+                    "FIND_ALARM_ON" -> {
+                        val secs = msg.optInt("durationSeconds", 120)
+                        commandSuccess = hardware.startFindAlarm(secs)
+                        commandMessage = if (commandSuccess) {
+                            "Alarm darurat & kedip senter aktif (${secs} dtk)"
+                        } else {
+                            "Gagal menyalakan alarm darurat"
+                        }
+                    }
+                    "FIND_ALARM_OFF" -> {
+                        commandSuccess = hardware.stopFindAlarm()
+                        commandMessage = "Alarm darurat & kedip senter dimatikan"
+                    }
+                    "SHOW_FULLSCREEN_MESSAGE" -> {
+                        val mTitle = msg.optString("title", "Pesan Penting")
+                        val mBody = msg.optString("body", "")
+                        val mSentBy = msg.optString("sentBy", "Pengendali NEXUS")
+                        val endsAtStr = msg.optString("endsAt", "")
+                        val endsAtMs = if (endsAtStr.isNotBlank()) {
+                            runCatching { java.time.Instant.parse(endsAtStr).toEpochMilli() }.getOrDefault(0L)
+                        } else {
+                            0L
+                        }
+                        if (mBody.isBlank()) {
+                            commandSuccess = false
+                            commandMessage = "Isi pesan fullscreen kosong"
+                        } else {
+                            FullScreenMessageActivity.show(
+                                context = applicationContext,
+                                title = mTitle,
+                                body = mBody,
+                                sentBy = mSentBy,
+                                endsAtMs = endsAtMs
+                            )
+                            commandSuccess = true
+                            commandMessage = "Pesan fullscreen ditampilkan di layar"
+                        }
+                    }
+                    "DISMISS_FULLSCREEN_MESSAGE" -> {
+                        FullScreenMessageActivity.dismiss(applicationContext)
+                        commandSuccess = true
+                        commandMessage = "Pesan fullscreen ditutup"
+                    }
                     "VOLUME_UP" -> {
                         val pct = hardware.volumeUp()
                         commandMessage = "Volume dinaikkan ke $pct%"
@@ -723,6 +767,10 @@ class NexusForegroundService : Service() {
                         "LOCK_APPS" -> "Kunci Aplikasi"
                         "UNLOCK_APPS" -> "Buka Kunci Aplikasi"
                         "FLASHLIGHT_ON", "FLASHLIGHT_OFF" -> "Kendali Senter"
+                        "FIND_ALARM_ON" -> "Alarm Cari HP Aktif"
+                        "FIND_ALARM_OFF" -> "Alarm Cari HP Dimatikan"
+                        "SHOW_FULLSCREEN_MESSAGE" -> "Pesan Fullscreen"
+                        "DISMISS_FULLSCREEN_MESSAGE" -> "Tutup Pesan Fullscreen"
                         "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE" -> "Kendali Volume"
                         "LOCK_SCREEN" -> "Kunci Layar"
                         "RESTART_DEVICE" -> "Mulai Ulang"

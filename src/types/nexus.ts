@@ -129,6 +129,23 @@ export interface DeviceTelemetry {
   lastHeartbeatAt: string | null;
   ownerUserId?: string | null;
   ownerName?: string | null;
+  alarmActive?: boolean;
+  activeMessage?: {
+    id: string;
+    title: string;
+    body: string;
+    durationMinutes: number;
+    startedAt: string;
+    endsAt: string | null;
+    sentBy: string;
+  } | null;
+  usageDays?: {
+    date: string;
+    screenMinutes: number;
+    hourlyMinutes: number[];
+    topApps: { packageName: string; name: string; minutes: number }[];
+    updatedAt: string;
+  }[];
   monitoringHistory: TelemetryHistoryPoint[];
   apps: TargetAppInfo[];
 }
@@ -223,4 +240,8 @@ export type CommandAction =
   | 'UNLOCK_APPS'
   | 'REQUEST_TELEMETRY'
   | 'REQUEST_GPS_LOCATION'
-  | 'OPEN_LOCATION_SETTINGS';
+  | 'OPEN_LOCATION_SETTINGS'
+  | 'FIND_ALARM_ON'
+  | 'FIND_ALARM_OFF'
+  | 'SHOW_FULLSCREEN_MESSAGE'
+  | 'DISMISS_FULLSCREEN_MESSAGE';
