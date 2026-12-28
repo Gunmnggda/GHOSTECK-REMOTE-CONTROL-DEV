@@ -4,6 +4,10 @@ import {
   BellRing,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Lock,
+  LockOpen,
   MapPin,
   Megaphone,
   RefreshCw,
@@ -65,6 +69,15 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
   const [msgTitle, setMsgTitle] = useState('Pesan Penting');
   const [msgBody, setMsgBody] = useState('');
   const [durationMinutes, setDurationMinutes] = useState<number>(0);
+  const [customMinutesText, setCustomMinutesText] = useState<string>('');
+
+  // Custom password lock form
+  const [lockTitle, setLockTitle] = useState('Perangkat Dikunci');
+  const [lockMessage, setLockMessage] = useState(
+    'Masukkan password custom untuk membuka kunci layar perangkat ini.'
+  );
+  const [lockPassword, setLockPassword] = useState('');
+  const [showLockPassword, setShowLockPassword] = useState(false);
 
   // Location history (#3)
   const [historyDays, setHistoryDays] = useState<1 | 3 | 7>(1);
@@ -230,6 +243,74 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
         setFeedback({ kind: 'err', text: data.error || 'Gagal mematikan pesan fullscreen.' });
       } else {
         setFeedback({ kind: 'ok', text: 'Pesan fullscreen dimatikan dari jarak jauh.' });
+        onRefreshAll();
+      }
+    } catch {
+      setFeedback({ kind: 'err', text: 'Tidak dapat terhubung ke server.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleActivateCustomLock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDevice) return;
+    const pwd = lockPassword.trim();
+    if (pwd.length < 4) {
+      setFeedback({ kind: 'err', text: 'Password custom minimal 4 karakter.' });
+      return;
+    }
+    setBusyAction('LOCK_CUSTOM');
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/devices/${encodeURIComponent(activeDevice.id)}/custom-lock`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          password: pwd,
+          title: lockTitle.trim() || 'Perangkat Dikunci',
+          message:
+            lockMessage.trim() ||
+            'Masukkan password custom untuk membuka kunci layar perangkat ini.',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ kind: 'err', text: data.error || 'Gagal mengunci perangkat dengan password custom.' });
+      } else {
+        setLockPassword('');
+        setFeedback({
+          kind: 'ok',
+          text: data.delivered
+            ? 'Kunci layar password custom aktif di HP target.'
+            : 'Kunci password custom disimpan dan akan aktif otomatis saat HP target terhubung.',
+        });
+        onRefreshAll();
+      }
+    } catch {
+      setFeedback({ kind: 'err', text: 'Tidak dapat terhubung ke server.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDismissCustomLock = async () => {
+    if (!activeDevice) return;
+    setBusyAction('DISMISS_CUSTOM_LOCK');
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/devices/${encodeURIComponent(activeDevice.id)}/custom-lock/dismiss`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback({ kind: 'err', text: data.error || 'Gagal membuka kunci password custom.' });
+      } else {
+        setFeedback({ kind: 'ok', text: 'Kunci password custom dimatikan dari jarak jauh.' });
         onRefreshAll();
       }
     } catch {
@@ -410,15 +491,18 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                 <div className="grid grid-cols-5 gap-1.5">
                   {[
                     { value: 0, label: 'Manual' },
+                    { value: 1, label: '1m' },
                     { value: 5, label: '5m' },
                     { value: 15, label: '15m' },
-                    { value: 30, label: '30m' },
                     { value: 60, label: '60m' },
                   ].map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setDurationMinutes(opt.value)}
+                      onClick={() => {
+                        setDurationMinutes(opt.value);
+                        setCustomMinutesText(opt.value > 0 ? String(opt.value) : '');
+                      }}
                       className={`py-1.5 rounded-lg text-[11px] font-medium cursor-pointer border transition ${
                         durationMinutes === opt.value
                           ? 'bg-cyan-400/90 text-zinc-950 border-cyan-300 font-bold'
@@ -429,6 +513,29 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                     </button>
                   ))}
                 </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={10080}
+                    value={customMinutesText}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '').slice(0, 5);
+                      setCustomMinutesText(raw);
+                      const parsed = Number(raw);
+                      if (Number.isFinite(parsed) && parsed > 0) {
+                        setDurationMinutes(Math.min(parsed, 10080));
+                      } else if (!raw) {
+                        setDurationMinutes(0);
+                      }
+                    }}
+                    placeholder="Durasi custom (menit, mis. 1, 3, 45, 120)"
+                    className="flex-1 px-3 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
+                  />
+                  <span className="text-[11px] text-zinc-300 shrink-0">
+                    {durationMinutes > 0 ? `${durationMinutes} mnt` : 'Manual'}
+                  </span>
+                </div>
                 <button
                   type="submit"
                   disabled={!activeDevice.online || !msgBody.trim() || busyAction !== null}
@@ -436,6 +543,89 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                 >
                   <Megaphone className="w-3.5 h-3.5" />
                   <span>Tampilkan Fullscreen</span>
+                </button>
+              </form>
+            </div>
+
+            {/* #6 Kunci HP Target dengan Password Custom */}
+            <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/12 space-y-3">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-300" />
+                <div>
+                  <div className="text-xs font-semibold text-white">Kunci HP dengan Password Custom</div>
+                  <div className="text-[11px] text-zinc-400">
+                    HP target bisa membuka kunci jika tahu passwordnya, atau dimatikan manual dari sini.
+                  </div>
+                </div>
+              </div>
+
+              {activeDevice.customLock?.active && (
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 space-y-2">
+                  <div>
+                    <div className="text-xs font-semibold text-amber-200">
+                      Terkunci: {activeDevice.customLock.title}
+                    </div>
+                    <div className="text-[11px] text-zinc-200 mt-0.5 break-words">
+                      {activeDevice.customLock.message}
+                    </div>
+                    <div className="text-[10px] text-amber-300/90 mt-1">
+                      Aktif sejak {new Date(activeDevice.customLock.startedAt).toLocaleString('id-ID')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleDismissCustomLock()}
+                    className="w-full px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-xs font-semibold text-zinc-950 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LockOpen className="w-3.5 h-3.5" />
+                    <span>Matikan Kunci (Buka Sekarang)</span>
+                  </button>
+                </div>
+              )}
+
+              <form onSubmit={handleActivateCustomLock} className="space-y-2.5">
+                <input
+                  type="text"
+                  value={lockTitle}
+                  maxLength={80}
+                  onChange={(e) => setLockTitle(e.target.value)}
+                  placeholder="Judul layar kunci"
+                  className="w-full px-3 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
+                />
+                <input
+                  type="text"
+                  value={lockMessage}
+                  maxLength={320}
+                  onChange={(e) => setLockMessage(e.target.value)}
+                  placeholder="Pesan instruksi di layar kunci"
+                  className="w-full px-3 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
+                />
+                <div className="relative">
+                  <input
+                    type={showLockPassword ? 'text' : 'password'}
+                    value={lockPassword}
+                    maxLength={64}
+                    onChange={(e) => setLockPassword(e.target.value)}
+                    placeholder="Masukkan password custom (min. 4 karakter)"
+                    className="w-full pl-3 pr-9 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLockPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                    aria-label={showLockPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  >
+                    {showLockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                <button
+                  type="submit"
+                  disabled={!activeDevice.online || lockPassword.trim().length < 4 || busyAction !== null}
+                  className="w-full px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-xs font-semibold text-zinc-950 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Aktifkan Kunci Password</span>
                 </button>
               </form>
             </div>

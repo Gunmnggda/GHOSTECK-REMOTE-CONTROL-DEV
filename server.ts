@@ -196,6 +196,16 @@ interface StoredDevice {
     endsAt: string | null;
     sentBy: string;
   } | null;
+  customLock?: {
+    active: boolean;
+    id: string;
+    title: string;
+    message: string;
+    startedAt: string;
+    lockedBy: string;
+    pbkdf2Salt: string;
+    pbkdf2Hash: string;
+  } | null;
   usageDays?: {
     date: string;
     screenMinutes: number;
@@ -1037,6 +1047,16 @@ function sanitizeDeviceForClient(device: StoredDevice) {
     alarmActive: Boolean(device.alarmActive),
     activeMessage: device.activeMessage && (!device.activeMessage.endsAt || Date.parse(device.activeMessage.endsAt) > Date.now())
       ? device.activeMessage
+      : null,
+    customLock: device.customLock?.active
+      ? {
+          active: true,
+          id: device.customLock.id,
+          title: device.customLock.title,
+          message: device.customLock.message,
+          startedAt: device.customLock.startedAt,
+          lockedBy: device.customLock.lockedBy,
+        }
       : null,
     usageDays: Array.isArray(device.usageDays) ? device.usageDays.slice(-7) : [],
     appLockerActive: Boolean(
@@ -3863,7 +3883,7 @@ async function startServer(): Promise<void> {
     }
     const durationRaw = Number(req.body?.durationMinutes ?? 0);
     const durationMinutes = Number.isFinite(durationRaw) && durationRaw > 0
-      ? Math.min(Math.round(durationRaw), 1440)
+      ? Math.min(Math.round(durationRaw), 10080)
       : 0;
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -3939,6 +3959,113 @@ async function startServer(): Promise<void> {
       status: 'success',
       details: `Pesan fullscreen dimatikan pada ${device.name}`,
     }, device.ownerUserId);
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({ ok: true, delivered, device: clientDev });
+  });
+
+  // Feature #6: Custom Password Target Lock (remote lock/unlock + self-unlock on target via custom password)
+  app.post('/api/devices/:id/custom-lock', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const rawPassword = String(req.body?.password ?? '').trim();
+    if (rawPassword.length < 4 || rawPassword.length > 64) {
+      res.status(400).json({ error: 'Password custom harus terdiri dari 4 hingga 64 karakter' });
+      return;
+    }
+    const title = String(req.body?.title || 'Perangkat Dikunci').trim().slice(0, 80) || 'Perangkat Dikunci';
+    const message = String(
+      req.body?.message || 'Masukkan password custom untuk membuka kunci layar perangkat ini.'
+    ).trim().slice(0, 320);
+
+    const { pbkdf2Salt, pbkdf2Hash } = hashPinForAgentPbkdf2(rawPassword);
+    const lockId = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+
+    device.customLock = {
+      active: true,
+      id: lockId,
+      title,
+      message,
+      startedAt: nowIso,
+      lockedBy: session.label,
+      pbkdf2Salt,
+      pbkdf2Hash,
+    };
+    saveStore(store);
+
+    const delivered = sendToAgent(device.id, {
+      type: 'command:dispatch',
+      commandId: crypto.randomUUID(),
+      action: 'SHOW_CUSTOM_PASSWORD_LOCK',
+      lockId,
+      title,
+      message,
+      lockedBy: session.label,
+      pbkdf2Salt,
+      pbkdf2Hash,
+      startedAt: nowIso,
+      timestamp: nowIso,
+    });
+
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'CUSTOM_LOCK_ACTIVATED',
+      target: device.name,
+      status: delivered ? 'success' : 'blocked',
+      details: `Kunci password custom "${title}" diaktifkan pada ${device.name}${delivered ? '' : ' — akan aktif otomatis saat Agen terhubung'}`,
+    }, device.ownerUserId);
+
+    const clientDev = sanitizeDeviceForClient(device);
+    broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
+    res.json({ ok: true, delivered, device: clientDev });
+  });
+
+  app.post('/api/devices/:id/custom-lock/dismiss', requireControllerAuth, (req, res) => {
+    const session = (req as Request & { controllerSession?: StoredSession }).controllerSession!;
+    const device = store.devices.find((d) => d.id === req.params.id && !d.revoked);
+    if (!device) {
+      res.status(404).json({ error: 'Perangkat tidak ditemukan' });
+      return;
+    }
+    if (!canUserAccessDevice(session, device)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin akses untuk perangkat ini' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    device.customLock = null;
+    saveStore(store);
+
+    const delivered = sendToAgent(device.id, {
+      type: 'command:dispatch',
+      commandId: crypto.randomUUID(),
+      action: 'DISMISS_CUSTOM_PASSWORD_LOCK',
+      issuedBy: session.label,
+      timestamp: nowIso,
+    });
+
+    appendAudit({
+      actorType: 'controller',
+      actorLabel: session.label,
+      deviceId: device.id,
+      deviceName: device.name,
+      action: 'CUSTOM_LOCK_DISMISSED',
+      target: device.name,
+      status: 'success',
+      details: `Kunci password custom dimatikan dari jarak jauh pada ${device.name}`,
+    }, device.ownerUserId);
+
     const clientDev = sanitizeDeviceForClient(device);
     broadcastToControllers({ type: 'device:updated', device: clientDev }, device.ownerUserId);
     res.json({ ok: true, delivered, device: clientDev });
@@ -5208,6 +5335,18 @@ async function startServer(): Promise<void> {
           schedules: Array.isArray(device.appSchedules) ? device.appSchedules : [],
           dailyLimits: Array.isArray(device.appDailyLimits) ? device.appDailyLimits : [],
           focusMode: device.focusMode ?? null,
+          customLock: device.customLock?.active
+            ? {
+                active: true,
+                id: device.customLock.id,
+                title: device.customLock.title,
+                message: device.customLock.message,
+                startedAt: device.customLock.startedAt,
+                lockedBy: device.customLock.lockedBy,
+                pbkdf2Salt: device.customLock.pbkdf2Salt,
+                pbkdf2Hash: device.customLock.pbkdf2Hash,
+              }
+            : null,
           emergencyPinSalt: device.emergencyPinSalt,
           emergencyPinHash: device.emergencyPinHash,
           emergencyPinPbkdf2Salt: device.emergencyPinPbkdf2Salt ?? null,
@@ -5678,6 +5817,40 @@ async function startServer(): Promise<void> {
                   .filter((a) => !a.isSystemCritical && (a.desiredLocked || a.lockStatus === 'LOCKED_CONFIRMED' || a.lockStatus === 'LOCK_PENDING'))
                   .map((a) => a.packageName),
               }));
+              broadcastToControllers({
+                type: 'device:updated',
+                device: sanitizeDeviceForClient(device),
+              }, device.ownerUserId);
+              return;
+            }
+
+            if (msg?.type === 'custom_lock:unlocked') {
+              const method = msg.method === 'emergency_pin' ? 'PIN Darurat Pemilik' : 'Password Custom';
+              const hadLock = Boolean(device.customLock?.active);
+              device.customLock = null;
+              saveStore(store);
+              if (hadLock) {
+                appendAudit({
+                  actorType: msg.method === 'emergency_pin' ? 'owner_pin' : 'agent',
+                  actorLabel: device.name,
+                  deviceId: device.id,
+                  deviceName: device.name,
+                  action: 'CUSTOM_LOCK_UNLOCKED_LOCALLY',
+                  target: device.name,
+                  status: 'success',
+                  details: `${device.name} dibuka kuncinya langsung di HP target menggunakan ${method}`,
+                }, device.ownerUserId);
+              }
+              broadcastToControllers({
+                type: 'device:updated',
+                device: sanitizeDeviceForClient(device),
+              }, device.ownerUserId);
+              return;
+            }
+
+            if (msg?.type === 'fullscreen_message:dismissed') {
+              device.activeMessage = null;
+              saveStore(store);
               broadcastToControllers({
                 type: 'device:updated',
                 device: sanitizeDeviceForClient(device),

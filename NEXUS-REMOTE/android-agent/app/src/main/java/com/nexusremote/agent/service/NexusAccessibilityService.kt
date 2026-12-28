@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.nexusremote.agent.hardware.HardwareController
 import com.nexusremote.agent.security.AgentSecureStore
+import com.nexusremote.agent.ui.CustomPasswordLockActivity
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -32,6 +33,7 @@ class NexusAccessibilityService : AccessibilityService() {
     private var lastLogPkg: String? = null
     private var lastLogAt: Long = 0L
     private var lastReconnectWakeAt: Long = 0L
+    private var lastCustomLockRelaunchAt: Long = 0L
 
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -81,6 +83,19 @@ class NexusAccessibilityService : AccessibilityService() {
         }
 
         val eventPkg = event.packageName?.toString()
+        if (store.isCustomLockActive() && !CustomPasswordLockActivity.isShowing && eventPkg != packageName) {
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastCustomLockRelaunchAt >= 450L) {
+                lastCustomLockRelaunchAt = nowMs
+                CustomPasswordLockActivity.show(
+                    context = applicationContext,
+                    title = store.getCustomLockTitle(),
+                    message = store.getCustomLockMessage(),
+                    lockedBy = store.getCustomLockLockedBy()
+                )
+            }
+            return
+        }
         val resolvedPkg = resolveActiveApplicationPackage()
         val candidate = when {
             resolvedPkg != null && resolvedPkg != packageName && resolvedPkg != "com.android.systemui" -> resolvedPkg

@@ -392,7 +392,11 @@ class MainActivity : ComponentActivity() {
                                         onSendMessage = { devId, title, body, mins ->
                                             viewModel.sendFullscreenMessage(devId, title, body, mins)
                                         },
-                                        onDismissMessage = viewModel::dismissFullscreenMessage
+                                        onDismissMessage = viewModel::dismissFullscreenMessage,
+                                        onActivateCustomLock = { devId, pwd, title, msg ->
+                                            viewModel.activateCustomPasswordLock(devId, pwd, title, msg)
+                                        },
+                                        onDismissCustomLock = viewModel::dismissCustomPasswordLock
                                     )
                                 }
 

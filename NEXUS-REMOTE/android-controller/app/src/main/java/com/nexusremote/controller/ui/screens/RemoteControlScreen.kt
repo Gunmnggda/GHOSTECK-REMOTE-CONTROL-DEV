@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Bluetooth
@@ -35,12 +36,15 @@ import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -50,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -64,6 +69,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexusremote.controller.BuildConfig
@@ -87,7 +95,9 @@ fun RemoteControlScreen(
     onOpenLiveScreen: () -> Unit = {},
     onReconnectDevice: (deviceId: String) -> Unit = {},
     onSendMessage: (deviceId: String, title: String, body: String, durationMinutes: Int) -> Unit = { _, _, _, _ -> },
-    onDismissMessage: (deviceId: String) -> Unit = {}
+    onDismissMessage: (deviceId: String) -> Unit = {},
+    onActivateCustomLock: (deviceId: String, password: String, title: String, message: String) -> Unit = { _, _, _, _ -> },
+    onDismissCustomLock: (deviceId: String) -> Unit = {}
 ) {
     if (device == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -116,6 +126,7 @@ fun RemoteControlScreen(
                     tabs = listOf(
                         SubPanelTab("hardware", "Senter & Audio"),
                         SubPanelTab("message", "Pesan Layar"),
+                        SubPanelTab("custom_lock", "Kunci Password"),
                         SubPanelTab("connectivity", "Konektivitas"),
                         SubPanelTab("power", "Layar & Daya"),
                         SubPanelTab("launcher", "Buka Aplikasi")
@@ -385,6 +396,7 @@ fun RemoteControlScreen(
                 var msgTitle by remember { mutableStateOf("Pesan Penting") }
                 var msgBody by remember { mutableStateOf("") }
                 var selectedDuration by remember { mutableStateOf(0) } // 0 = manual
+                var customDurationText by remember { mutableStateOf("") }
                 val activeMsg = device.activeMessage
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = NexusColors.TextPrimary,
@@ -517,15 +529,18 @@ fun RemoteControlScreen(
                             ) {
                                 listOf(
                                     0 to "Manual",
+                                    1 to "1m",
                                     5 to "5m",
                                     15 to "15m",
-                                    30 to "30m",
                                     60 to "60m"
                                 ).forEach { (mins, label) ->
                                     val selected = selectedDuration == mins
                                     if (selected) {
                                         Button(
-                                            onClick = { selectedDuration = mins },
+                                            onClick = {
+                                                selectedDuration = mins
+                                                customDurationText = if (mins > 0) mins.toString() else ""
+                                            },
                                             modifier = Modifier.weight(1f).height(38.dp),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
@@ -538,7 +553,10 @@ fun RemoteControlScreen(
                                         }
                                     } else {
                                         OutlinedButton(
-                                            onClick = { selectedDuration = mins },
+                                            onClick = {
+                                                selectedDuration = mins
+                                                customDurationText = if (mins > 0) mins.toString() else ""
+                                            },
                                             modifier = Modifier.weight(1f).height(38.dp),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
@@ -548,6 +566,22 @@ fun RemoteControlScreen(
                                     }
                                 }
                             }
+
+                            OutlinedTextField(
+                                value = customDurationText,
+                                onValueChange = { raw ->
+                                    val digits = raw.filter(Char::isDigit).take(5)
+                                    customDurationText = digits
+                                    val parsed = digits.toIntOrNull()
+                                    selectedDuration = if (parsed != null && parsed > 0) parsed.coerceAtMost(10080) else 0
+                                },
+                                label = { Text("Durasi Custom (Menit · mis. 1, 3, 45, 120)") },
+                                placeholder = { Text("Kosong = Manual sampai dimatikan") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
                             Button(
                                 onClick = {
@@ -569,6 +603,169 @@ fun RemoteControlScreen(
                                 Icon(Icons.Rounded.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Tampilkan Fullscreen", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (activePanel == "custom_lock") {
+            item {
+                var lockTitle by remember { mutableStateOf("Perangkat Dikunci") }
+                var lockMsg by remember { mutableStateOf("Masukkan password custom untuk membuka kunci layar perangkat ini.") }
+                var lockPassword by remember { mutableStateOf("") }
+                var showLockPassword by remember { mutableStateOf(false) }
+                val activeCustomLock = device.customLock
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = NexusColors.TextPrimary,
+                    unfocusedTextColor = NexusColors.TextPrimary,
+                    focusedBorderColor = NexusColors.AmberWarn,
+                    unfocusedBorderColor = Color(0x38FFFFFF),
+                    focusedLabelColor = NexusColors.AmberWarn,
+                    unfocusedLabelColor = NexusColors.TextMuted
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (activeCustomLock != null && activeCustomLock.active) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.AmberWarn) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.AmberWarn)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "HP Target Sedang Dikunci (Password Custom)",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = NexusColors.AmberWarn
+                                        )
+                                        Text(
+                                            text = "Aktif sejak ${activeCustomLock.startedAt ?: "-"}",
+                                            fontSize = 11.sp,
+                                            color = NexusColors.TextMuted
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
+                                        .border(1.dp, NexusColors.AmberWarn.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = activeCustomLock.title,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = activeCustomLock.message,
+                                        fontSize = 12.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                                Button(
+                                    onClick = { onDismissCustomLock(device.id) },
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.EmeraldOk,
+                                        contentColor = NexusColors.CanvasDeep
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Matikan Kunci (Buka Sekarang)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.AmberWarn) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.AmberWarn)
+                                Column {
+                                    Text("Kunci HP dengan Password Custom", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text(
+                                        text = "HP target bisa membuka kunci sendiri jika tahu passwordnya, atau Anda matikan secara manual kapan saja.",
+                                        fontSize = 11.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = lockTitle,
+                                onValueChange = { if (it.length <= 80) lockTitle = it },
+                                label = { Text("Judul Layar Kunci") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = lockMsg,
+                                onValueChange = { if (it.length <= 320) lockMsg = it },
+                                label = { Text("Pesan di Layar Kunci") },
+                                minLines = 2,
+                                maxLines = 4,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = lockPassword,
+                                onValueChange = { if (it.length <= 64) lockPassword = it },
+                                label = { Text("Password Custom (4–64 karakter)") },
+                                singleLine = true,
+                                visualTransformation = if (showLockPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton(onClick = { showLockPassword = !showLockPassword }) {
+                                        Icon(
+                                            imageVector = if (showLockPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (showLockPassword) "Sembunyikan" else "Tampilkan",
+                                            tint = NexusColors.TextMuted
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Button(
+                                onClick = {
+                                    val pwd = lockPassword.trim()
+                                    if (pwd.length >= 4) {
+                                        onActivateCustomLock(
+                                            device.id,
+                                            pwd,
+                                            lockTitle.trim().ifBlank { "Perangkat Dikunci" },
+                                            lockMsg.trim().ifBlank { "Masukkan password custom untuk membuka kunci layar perangkat ini." }
+                                        )
+                                        lockPassword = ""
+                                    }
+                                },
+                                enabled = device.online && lockPassword.trim().length >= 4,
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NexusColors.AmberWarn,
+                                    contentColor = NexusColors.CanvasDeep
+                                )
+                            ) {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Aktifkan Kunci Password", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                             }
                         }
                     }

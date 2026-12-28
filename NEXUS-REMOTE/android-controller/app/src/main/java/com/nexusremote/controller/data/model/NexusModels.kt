@@ -200,7 +200,17 @@ data class DeviceTelemetry(
     val focusMode: FocusModeState = FocusModeState(),
     val alarmActive: Boolean = false,
     val activeMessage: ActiveMessageState? = null,
+    val customLock: CustomLockState? = null,
     val usageDays: List<DailyUsageRecord> = emptyList()
+)
+
+data class CustomLockState(
+    val active: Boolean = false,
+    val id: String = "",
+    val title: String = "Perangkat Dikunci",
+    val message: String = "",
+    val startedAt: String? = null,
+    val lockedBy: String = "Pengendali"
 )
 
 data class PairingSession(
@@ -368,6 +378,9 @@ object NexusIdText {
         "FULLSCREEN_MESSAGE_DISMISSED" -> "Pesan Fullscreen Dimatikan"
         "SHOW_FULLSCREEN_MESSAGE" -> "Pesan Fullscreen"
         "DISMISS_FULLSCREEN_MESSAGE" -> "Tutup Pesan Fullscreen"
+        "SHOW_CUSTOM_PASSWORD_LOCK", "CUSTOM_LOCK_ACTIVATED" -> "Kunci Password Custom"
+        "DISMISS_CUSTOM_PASSWORD_LOCK", "CUSTOM_LOCK_DISMISSED" -> "Matikan Kunci Password"
+        "CUSTOM_LOCK_UNLOCKED_LOCALLY" -> "Dibuka via Password Custom"
         "VOLUME_UP" -> "Naikkan Volume"
         "VOLUME_DOWN" -> "Turunkan Volume"
         "VOLUME_MUTE" -> "Bisukan / Bunyikan Audio"

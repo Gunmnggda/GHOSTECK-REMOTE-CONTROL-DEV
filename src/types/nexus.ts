@@ -139,6 +139,14 @@ export interface DeviceTelemetry {
     endsAt: string | null;
     sentBy: string;
   } | null;
+  customLock?: {
+    active: boolean;
+    id: string;
+    title: string;
+    message: string;
+    startedAt: string;
+    lockedBy: string;
+  } | null;
   usageDays?: {
     date: string;
     screenMinutes: number;
@@ -244,4 +252,6 @@ export type CommandAction =
   | 'FIND_ALARM_ON'
   | 'FIND_ALARM_OFF'
   | 'SHOW_FULLSCREEN_MESSAGE'
-  | 'DISMISS_FULLSCREEN_MESSAGE';
+  | 'DISMISS_FULLSCREEN_MESSAGE'
+  | 'SHOW_CUSTOM_PASSWORD_LOCK'
+  | 'DISMISS_CUSTOM_PASSWORD_LOCK';

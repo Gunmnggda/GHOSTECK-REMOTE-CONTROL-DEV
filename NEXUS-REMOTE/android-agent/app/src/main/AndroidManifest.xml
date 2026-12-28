@@ -89,6 +89,16 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
+        <activity
+            android:name=".ui.CustomPasswordLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".service.NexusForegroundService"
             android:enabled="true"

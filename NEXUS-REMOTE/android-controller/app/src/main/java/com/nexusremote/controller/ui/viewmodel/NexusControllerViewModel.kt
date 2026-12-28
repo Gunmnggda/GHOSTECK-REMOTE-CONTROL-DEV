@@ -916,6 +916,35 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun activateCustomPasswordLock(
+        deviceId: String,
+        password: String,
+        title: String,
+        message: String
+    ) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.activateCustomPasswordLock(t, deviceId, password, title, message)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = "Kunci password custom diaktifkan pada ${updated.name}"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mengunci HP dengan password custom" }
+        }
+    }
+
+    fun dismissCustomPasswordLock(deviceId: String) {
+        val t = _token.value ?: return
+        viewModelScope.launch {
+            restClient.dismissCustomPasswordLock(t, deviceId)
+                .onSuccess { updated ->
+                    _devices.value = _devices.value.map { if (it.id == updated.id) updated else it }
+                    _statusMessage.value = "Kunci password custom dimatikan pada ${updated.name}"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "Gagal mematikan kunci password custom" }
+        }
+    }
+
     fun approvePairing(pairingId: String) {
         val t = _token.value ?: return
         viewModelScope.launch {

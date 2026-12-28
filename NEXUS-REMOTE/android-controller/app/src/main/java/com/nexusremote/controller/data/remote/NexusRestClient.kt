@@ -269,6 +269,36 @@ class NexusRestClient(rawBaseUrl: String) {
         ) { json -> parseDevice(json.getJSONObject("device")) }
     }
 
+    suspend fun activateCustomPasswordLock(
+        token: String,
+        deviceId: String,
+        password: String,
+        title: String,
+        message: String
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject()
+            .put("password", password)
+            .put("title", title)
+            .put("message", message)
+            .toString()
+            .toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/custom-lock",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
+    suspend fun dismissCustomPasswordLock(
+        token: String,
+        deviceId: String
+    ): Result<DeviceTelemetry> {
+        val body = JSONObject().toString().toRequestBody(jsonMediaType)
+        return executePath(
+            "/api/devices/$deviceId/custom-lock/dismiss",
+            { it.header("Authorization", "Bearer $token").post(body) }
+        ) { json -> parseDevice(json.getJSONObject("device")) }
+    }
+
     suspend fun approvePairing(token: String, pairingId: String): Result<DeviceTelemetry?> {
         val body = JSONObject().put("pairingId", pairingId).toString().toRequestBody(jsonMediaType)
         return executePath(
@@ -685,6 +715,18 @@ class NexusRestClient(rawBaseUrl: String) {
             )
         } else null
 
+        val clObj = d.optJSONObject("customLock")
+        val customLock = if (clObj != null && clObj.optBoolean("active", false)) {
+            com.nexusremote.controller.data.model.CustomLockState(
+                active = true,
+                id = clObj.optString("id"),
+                title = clObj.optString("title", "Perangkat Dikunci"),
+                message = clObj.optString("message", ""),
+                startedAt = clObj.optString("startedAt").takeIf { it.isNotBlank() && it != "null" },
+                lockedBy = clObj.optString("lockedBy", "Pengendali")
+            )
+        } else null
+
         val usageArr = d.optJSONArray("usageDays") ?: JSONArray()
         val usageDays = List(usageArr.length()) { i ->
             val u = usageArr.optJSONObject(i) ?: return@List null
@@ -769,6 +811,7 @@ class NexusRestClient(rawBaseUrl: String) {
             focusMode = focusMode,
             alarmActive = d.optBoolean("alarmActive", false),
             activeMessage = activeMessage,
+            customLock = customLock,
             usageDays = usageDays
         )
     }

@@ -23,6 +23,7 @@ import com.nexusremote.agent.live.LiveProjectionVault
 import com.nexusremote.agent.location.AgentLocationSnapshot
 import com.nexusremote.agent.location.AgentLocationTracker
 import com.nexusremote.agent.security.AgentSecureStore
+import com.nexusremote.agent.ui.CustomPasswordLockActivity
 import com.nexusremote.agent.ui.FullScreenMessageActivity
 import com.nexusremote.agent.ui.LiveScreenConsentActivity
 import com.nexusremote.agent.update.AgentAppUpdater
@@ -400,6 +401,8 @@ class NexusForegroundService : Service() {
         }
 
         store.clearPairingState()
+        runCatching { FullScreenMessageActivity.dismiss(applicationContext) }
+        runCatching { CustomPasswordLockActivity.dismiss(applicationContext) }
         runCatching {
             store.addActivityLog(
                 title = "Akses Dicabut Pengendali",
@@ -418,6 +421,21 @@ class NexusForegroundService : Service() {
 
     fun flushOfflineEvents(socket: WebSocket? = webSocket) {
         val ws = socket ?: return
+        val pendingCustomUnlock = store.getPendingCustomLockUnlock()
+        if (pendingCustomUnlock != null) {
+            val sent = runCatching {
+                ws.send(
+                    JSONObject()
+                        .put("type", "custom_lock:unlocked")
+                        .put("lockId", pendingCustomUnlock.first)
+                        .put("method", pendingCustomUnlock.second)
+                        .toString()
+                )
+            }.getOrDefault(false)
+            if (sent) {
+                store.clearPendingCustomLockUnlock()
+            }
+        }
         val pendingUnlocks = store.getPendingOfflineUnlocks()
         val offlineAudits = store.getOfflineAudits()
         if (pendingUnlocks.isEmpty() && offlineAudits.isEmpty()) return
@@ -545,6 +563,30 @@ class NexusForegroundService : Service() {
                 msg.optJSONArray("schedules")?.let { store.setAppSchedulesJson(it.toString()) }
                 msg.optJSONArray("dailyLimits")?.let { store.setAppDailyLimitsJson(it.toString()) }
 
+                val clObj = msg.optJSONObject("customLock")
+                val pendingCustom = store.getPendingCustomLockUnlock()
+                if (clObj != null && clObj.optBoolean("active", false)) {
+                    val lockId = clObj.optString("id")
+                    val cSalt = clObj.optString("pbkdf2Salt")
+                    val cHash = clObj.optString("pbkdf2Hash")
+                    if (pendingCustom != null && (pendingCustom.first.isBlank() || pendingCustom.first == lockId)) {
+                        // Already unlocked locally while offline; notify server instead of re-locking
+                        flushOfflineEvents()
+                    } else if (cSalt.isNotBlank() && cHash.isNotBlank()) {
+                        val cTitle = clObj.optString("title", "Perangkat Dikunci")
+                        val cMsg = clObj.optString("message", "Masukkan password custom untuk membuka kunci layar.")
+                        val cBy = clObj.optString("lockedBy", "Pengendali NEXUS")
+                        store.saveCustomLock(lockId, cTitle, cMsg, cBy, cSalt, cHash)
+                        if (!CustomPasswordLockActivity.isShowing) {
+                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                            CustomPasswordLockActivity.show(launchCtx, cTitle, cMsg, cBy)
+                        }
+                    }
+                } else if (store.isCustomLockActive()) {
+                    store.clearCustomLock()
+                    CustomPasswordLockActivity.dismiss(applicationContext)
+                }
+
                 val arr = msg.optJSONArray("lockedPackages") ?: return
                 val pendingSet = store.getPendingOfflineUnlocks()
                     .mapNotNull { it.optString("packageName").takeIf { p -> p.isNotBlank() } }
@@ -652,6 +694,36 @@ class NexusForegroundService : Service() {
                         FullScreenMessageActivity.dismiss(applicationContext)
                         commandSuccess = true
                         commandMessage = "Pesan fullscreen ditutup"
+                    }
+                    "SHOW_CUSTOM_PASSWORD_LOCK" -> {
+                        val lockId = msg.optString("lockId")
+                        val cTitle = msg.optString("title", "Perangkat Dikunci")
+                        val cMsg = msg.optString("message", "Masukkan password custom untuk membuka kunci layar.")
+                        val cBy = msg.optString("lockedBy", "Pengendali NEXUS")
+                        val cSalt = msg.optString("pbkdf2Salt")
+                        val cHash = msg.optString("pbkdf2Hash")
+                        if (cSalt.isBlank() || cHash.isBlank()) {
+                            commandSuccess = false
+                            commandMessage = "Data kunci password custom tidak lengkap"
+                        } else {
+                            store.saveCustomLock(lockId, cTitle, cMsg, cBy, cSalt, cHash)
+                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                            CustomPasswordLockActivity.show(
+                                context = launchCtx,
+                                title = cTitle,
+                                message = cMsg,
+                                lockedBy = cBy
+                            )
+                            commandSuccess = true
+                            commandMessage = "Layar HP target dikunci dengan password custom"
+                        }
+                    }
+                    "DISMISS_CUSTOM_PASSWORD_LOCK" -> {
+                        store.clearCustomLock()
+                        store.clearPendingCustomLockUnlock()
+                        CustomPasswordLockActivity.dismiss(applicationContext)
+                        commandSuccess = true
+                        commandMessage = "Kunci password custom dimatikan"
                     }
                     "VOLUME_UP" -> {
                         val pct = hardware.volumeUp()
@@ -784,6 +856,8 @@ class NexusForegroundService : Service() {
                         "FIND_ALARM_OFF" -> "Alarm Cari HP Dimatikan"
                         "SHOW_FULLSCREEN_MESSAGE" -> "Pesan Fullscreen"
                         "DISMISS_FULLSCREEN_MESSAGE" -> "Tutup Pesan Fullscreen"
+                        "SHOW_CUSTOM_PASSWORD_LOCK" -> "Kunci Password Custom"
+                        "DISMISS_CUSTOM_PASSWORD_LOCK" -> "Buka Kunci Password Custom"
                         "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MUTE" -> "Kendali Volume"
                         "LOCK_SCREEN" -> "Kunci Layar"
                         "RESTART_DEVICE" -> "Mulai Ulang"
@@ -1356,6 +1430,41 @@ class NexusForegroundService : Service() {
                     isAlert = false
                 )
                 instance?.flushOfflineEvents()
+            }
+        }
+
+        fun notifyCustomLockUnlocked(context: Context, lockId: String, method: String) {
+            val svc = instance
+            val ws = svc?.webSocket
+            if (ws != null && isSocketConnected) {
+                val sent = runCatching {
+                    ws.send(
+                        JSONObject()
+                            .put("type", "custom_lock:unlocked")
+                            .put("lockId", lockId)
+                            .put("method", method)
+                            .toString()
+                    )
+                }.getOrDefault(false)
+                if (sent) {
+                    AgentSecureStore(context.applicationContext).clearPendingCustomLockUnlock()
+                }
+                svc.sendTelemetry()
+            }
+        }
+
+        fun notifyFullscreenMessageDismissed(context: Context) {
+            val svc = instance
+            val ws = svc?.webSocket
+            if (ws != null && isSocketConnected) {
+                runCatching {
+                    ws.send(
+                        JSONObject()
+                            .put("type", "fullscreen_message:dismissed")
+                            .toString()
+                    )
+                }
+                svc.sendTelemetry()
             }
         }
     }

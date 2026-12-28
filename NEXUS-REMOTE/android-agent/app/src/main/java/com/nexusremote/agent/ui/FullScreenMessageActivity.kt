@@ -4,27 +4,40 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color as AndroidColor
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.Surface
+import android.view.TextureView
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +61,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -58,21 +72,53 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nexusremote.agent.R
 import com.nexusremote.agent.security.AgentSecureStore
+import com.nexusremote.agent.service.NexusForegroundService
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+private data class FloatingErrorGlitchItem(
+    val xFraction: Float,
+    val yFraction: Float,
+    val ampXFraction: Float,
+    val ampYFraction: Float,
+    val speedCycles: Int,
+    val phaseRad: Float,
+    val baseRotation: Float,
+    val fontSizeSp: Float,
+    val minAlpha: Float,
+    val maxAlpha: Float,
+    val color: Color,
+    val text: String
+)
 
 class FullScreenMessageActivity : ComponentActivity() {
     companion object {
@@ -149,13 +195,17 @@ class FullScreenMessageActivity : ComponentActivity() {
                 sentBy = sentByState.value,
                 endsAtMs = endsAtMsState.longValue,
                 onVerifyEmergencyPin = { pin -> store.verifyEmergencyPinOffline(pin) },
-                onAutoExpire = { finishAndRemoveTask() },
+                onAutoExpire = {
+                    NexusForegroundService.notifyFullscreenMessageDismissed(applicationContext)
+                    finishAndRemoveTask()
+                },
                 onPinDismissed = {
                     store.addActivityLog(
                         "Pesan Fullscreen Ditutup",
                         "Ditutup secara lokal menggunakan PIN Darurat Pemilik.",
                         false
                     )
+                    NexusForegroundService.notifyFullscreenMessageDismissed(applicationContext)
                     finishAndRemoveTask()
                 }
             )
@@ -212,6 +262,9 @@ private fun FullScreenMessageView(
     onAutoExpire: () -> Unit,
     onPinDismissed: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var remainingSec by remember(endsAtMs) {
         mutableLongStateOf(if (endsAtMs > 0L) ((endsAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L) else -1L)
     }
@@ -235,138 +288,461 @@ private fun FullScreenMessageView(
         }
     }
 
-    val pulse by rememberInfiniteTransition(label = "msg_pulse").animateFloat(
-        initialValue = 0.55f,
+    val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
+    val surfaceRef = remember { arrayOfNulls<Surface>(1) }
+    val disposedRef = remember { booleanArrayOf(false) }
+    val preparedRef = remember { booleanArrayOf(false) }
+    val foregroundRef = remember {
+        booleanArrayOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    fun releaseVideo() {
+        preparedRef[0] = false
+        runCatching {
+            mediaPlayerRef[0]?.let { mp ->
+                mp.setOnPreparedListener(null)
+                mp.setOnVideoSizeChangedListener(null)
+                mp.setOnErrorListener(null)
+                runCatching { mp.setVolume(0f, 0f) }
+                runCatching { if (mp.isPlaying) mp.stop() }
+                mp.release()
+            }
+        }
+        mediaPlayerRef[0] = null
+        runCatching { surfaceRef[0]?.release() }
+        surfaceRef[0] = null
+    }
+
+    fun applyCenterCropTransform(
+        textureView: TextureView,
+        viewWidth: Int,
+        viewHeight: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+    ) {
+        if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
+        val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+        val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
+        val scaleX: Float
+        val scaleY: Float
+        if (videoRatio > viewRatio) {
+            scaleX = videoRatio / viewRatio
+            scaleY = 1f
+        } else {
+            scaleX = 1f
+            scaleY = viewRatio / videoRatio
+        }
+        val matrix = Matrix()
+        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+        textureView.setTransform(matrix)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        disposedRef[0] = false
+        foregroundRef[0] = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    foregroundRef[0] = true
+                    if (preparedRef[0]) {
+                        runCatching {
+                            mediaPlayerRef[0]?.let { mp ->
+                                mp.setVolume(0f, 0f)
+                                if (!mp.isPlaying) mp.start()
+                            }
+                        }
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP,
+                Lifecycle.Event.ON_DESTROY -> {
+                    foregroundRef[0] = false
+                    runCatching {
+                        mediaPlayerRef[0]?.let { mp ->
+                            if (mp.isPlaying) mp.pause()
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            disposedRef[0] = true
+            foregroundRef[0] = false
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            releaseVideo()
+        }
+    }
+
+    val videoUri = remember(context) {
+        Uri.parse("android.resource://${context.packageName}/${R.raw.nexus_eye_intro}")
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "nexus_msg_effects")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.58f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "pulse_alpha"
     )
+    val driftPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "error999_drift_phase"
+    )
 
-    Box(
+    // 26 seeded-random floating "ERROR 999" text layers drifting behind & around the sides of the main card
+    val errorItems = remember {
+        val rng = Random(9992026)
+        val palette = listOf(
+            Color(0xFFFF2442),
+            Color(0xFFFB7185),
+            Color(0xFFFF4D6D),
+            Color(0xFFDC2626),
+            Color(0xFFF43F5E)
+        )
+        List(26) { index ->
+            // Place heavily on top, bottom, and left/right sides AND scattered behind center
+            val zone = index % 5
+            val (xFrac, yFrac) = when (zone) {
+                0 -> rng.nextFloat() * 0.88f to (0.04f + rng.nextFloat() * 0.22f) // upper area behind/above card
+                1 -> rng.nextFloat() * 0.88f to (0.72f + rng.nextFloat() * 0.22f) // lower area behind/below card
+                2 -> (-0.04f + rng.nextFloat() * 0.20f) to (0.18f + rng.nextFloat() * 0.62f) // left flank
+                3 -> (0.68f + rng.nextFloat() * 0.24f) to (0.18f + rng.nextFloat() * 0.62f) // right flank
+                else -> (0.12f + rng.nextFloat() * 0.66f) to (0.24f + rng.nextFloat() * 0.50f) // behind main card
+            }
+            FloatingErrorGlitchItem(
+                xFraction = xFrac,
+                yFraction = yFrac,
+                ampXFraction = 0.04f + rng.nextFloat() * 0.08f,
+                ampYFraction = 0.03f + rng.nextFloat() * 0.07f,
+                speedCycles = 1 + rng.nextInt(3),
+                phaseRad = rng.nextFloat() * (2f * PI.toFloat()),
+                baseRotation = -14f + rng.nextFloat() * 28f,
+                fontSizeSp = 12f + rng.nextFloat() * 11f,
+                minAlpha = 0.22f + rng.nextFloat() * 0.16f,
+                maxAlpha = 0.62f + rng.nextFloat() * 0.30f,
+                color = palette[rng.nextInt(palette.size)],
+                text = if (index % 4 == 0) "!! ERROR 999 !!" else "ERROR 999"
+            )
+        }
+    }
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF061538), Color(0xFF0B2560), Color(0xFF040D22))
-                )
-            )
-            .padding(24.dp)
+            .background(Color.Black)
     ) {
-        // Header badge & Emergency PIN safety hatch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x28FFFFFF))
-                    .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFF60A5FA), modifier = Modifier.size(16.dp))
-                Text(
-                    text = "Dari: $sentBy",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-            }
-            TextButton(onClick = { showPinDialog = true }) {
-                Icon(Icons.Rounded.Key, contentDescription = null, tint = Color(0xAAFFFFFF), modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("PIN", fontSize = 11.5.sp, color = Color(0xCCFFFFFF))
-            }
-        }
+        val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // Main fullscreen announcement card
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(86.dp)
-                    .alpha(pulse)
-                    .clip(CircleShape)
-                    .background(Color(0x333B82F6))
-                    .border(2.dp, Color(0xFF93C5FD), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Campaign,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(46.dp)
-                )
-            }
-
-            Text(
-                text = title,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White,
-                textAlign = TextAlign.Center
+        // 1) Animated eye backdrop (fallback cyber-eye canvas + looping muted R.raw.nexus_eye_intro video)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val radius = size.minDimension * 0.34f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x55DC2626), Color(0x227F1D1D), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = radius * 1.8f
+                ),
+                radius = radius * 1.8f,
+                center = Offset(cx, cy)
             )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0x22FFFFFF))
-                    .border(1.2.dp, Color(0x55FFFFFF), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 22.dp, vertical = 24.dp)
-            ) {
-                Text(
-                    text = body,
-                    fontSize = 20.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFFF1F5F9),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            drawCircle(
+                color = Color(0x66EF4444),
+                radius = radius * (0.94f + 0.06f * pulse),
+                center = Offset(cx, cy),
+                style = Stroke(width = 3f)
+            )
+            drawCircle(
+                color = Color(0x88F87171),
+                radius = radius * 0.42f,
+                center = Offset(cx, cy)
+            )
         }
 
-        // Bottom timer / manual status pill
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val container = FrameLayout(ctx).apply {
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                }
+                val textureView = TextureView(ctx).apply {
+                    isOpaque = false
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+                container.addView(textureView)
+
+                fun startEyeBackdrop(surfaceTexture: SurfaceTexture, w: Int, h: Int, useUriFallback: Boolean) {
+                    if (disposedRef[0]) return
+                    releaseVideo()
+                    val surface = Surface(surfaceTexture)
+                    surfaceRef[0] = surface
+
+                    runCatching {
+                        val mp = MediaPlayer().apply {
+                            setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                                    .build()
+                            )
+                            if (!useUriFallback) {
+                                val afd = ctx.resources.openRawResourceFd(R.raw.nexus_eye_intro)
+                                if (afd != null) {
+                                    afd.use { fd ->
+                                        setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                                    }
+                                } else {
+                                    setDataSource(ctx, videoUri)
+                                }
+                            } else {
+                                setDataSource(ctx, videoUri)
+                            }
+                            setSurface(surface)
+                            isLooping = true
+                            setVolume(0f, 0f)
+                            setOnVideoSizeChangedListener { _, vw, vh ->
+                                textureView.post {
+                                    val tw = if (textureView.width > 0) textureView.width else w
+                                    val th = if (textureView.height > 0) textureView.height else h
+                                    applyCenterCropTransform(textureView, tw, th, vw, vh)
+                                }
+                            }
+                            setOnPreparedListener { player ->
+                                preparedRef[0] = true
+                                if (!disposedRef[0]) {
+                                    textureView.post {
+                                        val tw = if (textureView.width > 0) textureView.width else w
+                                        val th = if (textureView.height > 0) textureView.height else h
+                                        applyCenterCropTransform(textureView, tw, th, player.videoWidth, player.videoHeight)
+                                    }
+                                    player.setVolume(0f, 0f)
+                                    if (foregroundRef[0]) {
+                                        runCatching { player.start() }
+                                    }
+                                }
+                            }
+                            setOnErrorListener { _, what, extra ->
+                                Log.w("NexusFullscreenMsg", "Eye video error what=$what extra=$extra fallback=$useUriFallback")
+                                preparedRef[0] = false
+                                if (!useUriFallback && !disposedRef[0]) {
+                                    textureView.post {
+                                        textureView.surfaceTexture?.let { st ->
+                                            startEyeBackdrop(st, textureView.width, textureView.height, useUriFallback = true)
+                                        }
+                                    }
+                                }
+                                true
+                            }
+                            prepareAsync()
+                        }
+                        mediaPlayerRef[0] = mp
+                    }.onFailure { err ->
+                        Log.w("NexusFullscreenMsg", "Eye video failed (fallback=$useUriFallback)", err)
+                    }
+                }
+
+                textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                        startEyeBackdrop(surface, width, height, useUriFallback = false)
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                        val mp = mediaPlayerRef[0] ?: return
+                        runCatching {
+                            applyCenterCropTransform(textureView, width, height, mp.videoWidth, mp.videoHeight)
+                        }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        releaseVideo()
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                }
+
+                container
+            }
+        )
+
+        // Subtle dark vignette scrim over eye animation for crisp overlay & message readability
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0x26FFFFFF))
-                .border(1.dp, Color(0x44FFFFFF), RoundedCornerShape(999.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x55000000), Color(0x9C050206), Color(0xCC000000))
+                    )
+                )
+        )
+
+        // 2) Randomized moving & pulsing "ERROR 999" text overlay behind & around the sides of the main card
+        Box(modifier = Modifier.fillMaxSize()) {
+            errorItems.forEach { item ->
+                val angle = driftPhase * (2f * PI.toFloat()) * item.speedCycles + item.phaseRad
+                val offsetX = (item.xFraction + sin(angle) * item.ampXFraction) * containerW
+                val offsetY = (item.yFraction + cos(angle * 0.85f) * item.ampYFraction) * containerH
+                val flicker = 0.5f + 0.5f * sin(angle * 2.5f)
+                val alphaNow = item.minAlpha + (item.maxAlpha - item.minAlpha) * flicker
+
+                Text(
+                    text = item.text,
+                    fontSize = item.fontSizeSp.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 2.sp,
+                    color = item.color.copy(alpha = alphaNow),
+                    modifier = Modifier
+                        .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                        .graphicsLayer {
+                            rotationZ = item.baseRotation + sin(angle) * 4f
+                            scaleX = 0.94f + 0.12f * flicker
+                            scaleY = 0.94f + 0.12f * flicker
+                        }
+                )
+            }
+        }
+
+        // 3) Foreground UI: Header badge + Main readable card + Bottom countdown pill
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(22.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(16.dp))
-                val timerText = if (remainingSec >= 0L) {
-                    val mins = remainingSec / 60L
-                    val secs = remainingSec % 60L
-                    "Otomatis tertutup dalam ${String.format(Locale.US, "%02d:%02d", mins, secs)}"
-                } else {
-                    "Aktif sampai dimatikan dari Pengendali"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0x990A0D18))
+                        .border(1.dp, Color(0x88EF4444), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Dari: $sentBy",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
                 }
+                TextButton(
+                    onClick = { showPinDialog = true },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0x880A0D18))
+                ) {
+                    Icon(Icons.Rounded.Key, contentDescription = null, tint = Color(0xDDFFFFFF), modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("PIN", fontSize = 11.5.sp, color = Color(0xEEFFFFFF))
+                }
+            }
+
+            // Main fullscreen announcement card (centered with subtle horizontal margin so ERROR 999 flashes around edges too)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(78.dp)
+                        .alpha(pulse)
+                        .clip(CircleShape)
+                        .background(Color(0xAA450A0A))
+                        .border(2.dp, Color(0xFFF87171), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Campaign,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
+
                 Text(
-                    text = timerText,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    text = title,
+                    fontSize = 27.sp,
+                    lineHeight = 33.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xCC090D18))
+                        .border(1.4.dp, Color(0xAAEF4444), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 22.dp, vertical = 24.dp)
+                ) {
+                    Text(
+                        text = body,
+                        fontSize = 20.sp,
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFF8FAFC),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xAA090D18))
+                    .border(1.dp, Color(0x77EF4444), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                    val timerText = if (remainingSec >= 0L) {
+                        val hrs = remainingSec / 3600L
+                        val mins = (remainingSec % 3600L) / 60L
+                        val secs = remainingSec % 60L
+                        if (hrs > 0L) {
+                            "Otomatis tertutup dalam ${String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)}"
+                        } else {
+                            "Otomatis tertutup dalam ${String.format(Locale.US, "%02d:%02d", mins, secs)}"
+                        }
+                    } else {
+                        "Aktif sampai dimatikan dari Pengendali"
+                    }
+                    Text(
+                        text = timerText,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
@@ -377,7 +753,7 @@ private fun FullScreenMessageView(
                 showPinDialog = false
                 pinError = null
             },
-            containerColor = Color(0xFF0A1B42),
+            containerColor = Color(0xFF101322),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFE2E8F0),
             title = { Text("Tutup Pesan (PIN Darurat)", fontWeight = FontWeight.Bold) },
@@ -396,7 +772,7 @@ private fun FullScreenMessageView(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF60A5FA),
+                            focusedBorderColor = Color(0xFFF87171),
                             unfocusedBorderColor = Color(0x55FFFFFF),
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
@@ -426,7 +802,7 @@ private fun FullScreenMessageView(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6), contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White)
                 ) {
                     Text("Tutup")
                 }

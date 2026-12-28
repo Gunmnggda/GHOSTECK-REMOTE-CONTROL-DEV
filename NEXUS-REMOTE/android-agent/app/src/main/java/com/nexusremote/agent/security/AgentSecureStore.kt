@@ -447,6 +447,121 @@ class AgentSecureStore(context: Context) {
         }
     }
 
+    fun saveCustomLock(
+        lockId: String,
+        title: String,
+        message: String,
+        lockedBy: String,
+        pbkdf2SaltB64: String,
+        pbkdf2HashB64: String
+    ) {
+        if (pbkdf2SaltB64.isBlank() || pbkdf2HashB64.isBlank()) return
+        prefs.edit()
+            .putBoolean("custom_lock_active", true)
+            .putString("custom_lock_id", lockId)
+            .putString("custom_lock_title", title)
+            .putString("custom_lock_message", message)
+            .putString("custom_lock_by", lockedBy)
+            .putString("custom_lock_salt_b64", pbkdf2SaltB64)
+            .putString("custom_lock_hash_b64", pbkdf2HashB64)
+            .putInt("custom_lock_failed_attempts", 0)
+            .putLong("custom_lock_lockout_until", 0L)
+            .remove("pending_custom_unlock_id")
+            .remove("pending_custom_unlock_method")
+            .commit()
+    }
+
+    fun isCustomLockActive(): Boolean =
+        prefs.getBoolean("custom_lock_active", false) &&
+            !prefs.getString("custom_lock_hash_b64", null).isNullOrBlank()
+
+    fun getCustomLockId(): String =
+        prefs.getString("custom_lock_id", "") ?: ""
+
+    fun getCustomLockTitle(): String =
+        prefs.getString("custom_lock_title", "Perangkat Dikunci")?.takeIf { it.isNotBlank() } ?: "Perangkat Dikunci"
+
+    fun getCustomLockMessage(): String =
+        prefs.getString("custom_lock_message", "Masukkan password custom untuk membuka kunci layar.")
+            ?.takeIf { it.isNotBlank() }
+            ?: "Masukkan password custom untuk membuka kunci layar."
+
+    fun getCustomLockLockedBy(): String =
+        prefs.getString("custom_lock_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+
+    fun verifyCustomLockPassword(password: String): PinCheckResult {
+        val saltB64 = prefs.getString("custom_lock_salt_b64", null)
+        val hashB64 = prefs.getString("custom_lock_hash_b64", null)
+        if (saltB64.isNullOrBlank() || hashB64.isNullOrBlank()) {
+            return PinCheckResult.NotConfigured
+        }
+
+        val now = System.currentTimeMillis()
+        val lockoutUntil = prefs.getLong("custom_lock_lockout_until", 0L)
+        if (lockoutUntil > now) {
+            return PinCheckResult.LockedOut(((lockoutUntil - now) / 1000L).coerceAtLeast(1L))
+        }
+
+        val salt = android.util.Base64.decode(saltB64, android.util.Base64.NO_WRAP)
+        val expected = android.util.Base64.decode(hashB64, android.util.Base64.NO_WRAP)
+        val actual = pbkdf2(password, salt)
+
+        return if (MessageDigest.isEqual(expected, actual)) {
+            prefs.edit()
+                .putInt("custom_lock_failed_attempts", 0)
+                .putLong("custom_lock_lockout_until", 0L)
+                .apply()
+            PinCheckResult.Success
+        } else {
+            val fails = prefs.getInt("custom_lock_failed_attempts", 0) + 1
+            if (fails >= 5) {
+                val until = now + 60_000L
+                prefs.edit()
+                    .putInt("custom_lock_failed_attempts", fails)
+                    .putLong("custom_lock_lockout_until", until)
+                    .apply()
+                PinCheckResult.LockedOut(60L)
+            } else {
+                prefs.edit().putInt("custom_lock_failed_attempts", fails).apply()
+                PinCheckResult.Invalid(5 - fails)
+            }
+        }
+    }
+
+    fun clearCustomLock() {
+        prefs.edit()
+            .putBoolean("custom_lock_active", false)
+            .remove("custom_lock_id")
+            .remove("custom_lock_title")
+            .remove("custom_lock_message")
+            .remove("custom_lock_by")
+            .remove("custom_lock_salt_b64")
+            .remove("custom_lock_hash_b64")
+            .remove("custom_lock_failed_attempts")
+            .remove("custom_lock_lockout_until")
+            .commit()
+    }
+
+    fun setPendingCustomLockUnlock(lockId: String, method: String) {
+        prefs.edit()
+            .putString("pending_custom_unlock_id", lockId)
+            .putString("pending_custom_unlock_method", method)
+            .apply()
+    }
+
+    fun getPendingCustomLockUnlock(): Pair<String, String>? {
+        val method = prefs.getString("pending_custom_unlock_method", null) ?: return null
+        val id = prefs.getString("pending_custom_unlock_id", "") ?: ""
+        return id to method
+    }
+
+    fun clearPendingCustomLockUnlock() {
+        prefs.edit()
+            .remove("pending_custom_unlock_id")
+            .remove("pending_custom_unlock_method")
+            .apply()
+    }
+
     fun appendOfflineAudit(action: String, details: String) {
         val raw = prefs.getString("offline_audit", "[]") ?: "[]"
         val arr = JSONArray(raw)
@@ -485,6 +600,17 @@ class AgentSecureStore(context: Context) {
             .remove("emergency_hash_b64")
             .remove("pin_failed_attempts")
             .remove("pin_lockout_until")
+            .remove("custom_lock_active")
+            .remove("custom_lock_id")
+            .remove("custom_lock_title")
+            .remove("custom_lock_message")
+            .remove("custom_lock_by")
+            .remove("custom_lock_salt_b64")
+            .remove("custom_lock_hash_b64")
+            .remove("custom_lock_failed_attempts")
+            .remove("custom_lock_lockout_until")
+            .remove("pending_custom_unlock_id")
+            .remove("pending_custom_unlock_method")
             .remove("live_screen_always_allowed")
             .remove("live_control_always_allowed")
             .apply()
