@@ -1635,7 +1635,7 @@ private fun parseIsoMillis(raw: String): Long? {
 private fun formatShortTimestampId(raw: String): String {
     val ms = parseIsoMillis(raw) ?: return raw.ifBlank { "-" }
     return runCatching {
-        SimpleDateFormat("dd MMM · HH:mm:ss", Locale("id", "ID")).format(Date(ms))
+        SimpleDateFormat("dd MMM · HH:mm:ss", Locale.forLanguageTag("id-ID")).format(Date(ms))
     }.getOrDefault(raw)
 }
 

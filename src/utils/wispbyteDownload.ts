@@ -23,6 +23,26 @@ export async function prepareServerWispbyteCache(token: string, full = false): P
   }
 }
 
+export async function issueWispbyteDownloadTicket(token: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/project/wispbyte-ticket', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'same-origin',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => ({}))) as { dlToken?: string };
+    return typeof data.dlToken === 'string' && data.dlToken.length > 0 ? data.dlToken : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildDirectWispbyteUrl(dlToken: string, full: boolean): string {
+  const mode = full ? '1' : '0';
+  return `/api/project/download-wispbyte-zip?full=${mode}&allowFullFallback=1&dlToken=${encodeURIComponent(dlToken)}`;
+}
+
 export function triggerBlobSaveAnchor(blobUrl: string, filename: string): void {
   const a = document.createElement('a');
   a.href = blobUrl;

@@ -71,6 +71,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -1039,6 +1040,7 @@ class AgentMainActivity : ComponentActivity() {
                 var locationGranted by remember { mutableStateOf(hardware.hasLocationPermission()) }
                 var bgLocationGranted by remember { mutableStateOf(hardware.hasBackgroundLocationPermission()) }
                 var gpsEnabled by remember { mutableStateOf(hardware.isGpsEnabled()) }
+                var usageStatsGranted by remember { mutableStateOf(hardware.hasUsageStatsPermission()) }
                 var socketConnected by remember { mutableStateOf(NexusForegroundService.isSocketConnected) }
                 var lockedPackages by remember { mutableStateOf(store.getLockedPackages().toList()) }
                 var enforcementMode by remember { mutableStateOf(hardware.getEnforcementMode()) }
@@ -1222,6 +1224,7 @@ class AgentMainActivity : ComponentActivity() {
                     locationGranted = hardware.hasLocationPermission()
                     bgLocationGranted = hardware.hasBackgroundLocationPermission()
                     gpsEnabled = hardware.isGpsEnabled()
+                    usageStatsGranted = hardware.hasUsageStatsPermission()
                     socketConnected = NexusForegroundService.isSocketConnected
                     lockedPackages = store.getLockedPackages().toList()
                     enforcementMode = hardware.getEnforcementMode()
@@ -3388,6 +3391,22 @@ class AgentMainActivity : ComponentActivity() {
                                                     }
                                                 )
 
+                                                PermissionGuideCard(
+                                                    icon = Icons.Rounded.Analytics,
+                                                    title = "7. Akses Penggunaan Aplikasi",
+                                                    priorityLabel = "LAPORAN",
+                                                    priorityColor = AgentPalette.EmeraldOk,
+                                                    granted = usageStatsGranted,
+                                                    description = "Diperlukan agar Pengendali dapat membaca durasi waktu layar & aplikasi teratas harian/mingguan.",
+                                                    howToEnable = "Ketuk tombol -> Pilih NEXUS -> Aktifkan 'Izinkan akses penggunaan'.",
+                                                    actionLabel = if (usageStatsGranted) "Akses Penggunaan Aktif" else "Aktifkan Akses Penggunaan",
+                                                    onAction = {
+                                                        runCatching {
+                                                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                                        }
+                                                    }
+                                                )
+
                                                 Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -3671,7 +3690,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         activityLogs.forEach { log ->
                                                             val timeText = remember(log.timestamp) {
-                                                                SimpleDateFormat("HH:mm:ss", Locale("id", "ID")).format(Date(log.timestamp))
+                                                                SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("id-ID")).format(Date(log.timestamp))
                                                             }
                                                             Column(
                                                                 modifier = Modifier

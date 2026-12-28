@@ -599,7 +599,9 @@ class NexusForegroundService : Service() {
                     }
                     "FIND_ALARM_ON" -> {
                         val secs = msg.optInt("durationSeconds", 120)
-                        commandSuccess = hardware.startFindAlarm(secs)
+                        commandSuccess = hardware.startFindAlarm(secs) {
+                            sendTelemetry()
+                        }
                         commandMessage = if (commandSuccess) {
                             "Alarm darurat & kedip senter aktif (${secs} dtk)"
                         } else {
@@ -624,8 +626,9 @@ class NexusForegroundService : Service() {
                             commandSuccess = false
                             commandMessage = "Isi pesan fullscreen kosong"
                         } else {
+                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
                             FullScreenMessageActivity.show(
-                                context = applicationContext,
+                                context = launchCtx,
                                 title = mTitle,
                                 body = mBody,
                                 sentBy = mSentBy,

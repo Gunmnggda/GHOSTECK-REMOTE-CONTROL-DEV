@@ -75,6 +75,7 @@ import com.nexusremote.controller.ui.theme.NexusGlassConfig
 import com.nexusremote.controller.ui.theme.hueShiftColorMatrix
 import com.nexusremote.controller.ui.theme.shiftColorHue
 import com.nexusremote.controller.ui.viewmodel.ControllerUpdateUiState
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -462,7 +463,7 @@ fun SettingsScreen(
 
                             GlassSliderControl(
                                 label = "6. Kecepatan Animasi Cairan",
-                                valueText = "${String.format("%.1f", cfg.animationSpeed)}x",
+                                valueText = "${String.format(Locale.US, "%.1f", cfg.animationSpeed)}x",
                                 value = cfg.animationSpeed,
                                 range = 0.4f..2.0f,
                                 isPureClear = isPureClear,

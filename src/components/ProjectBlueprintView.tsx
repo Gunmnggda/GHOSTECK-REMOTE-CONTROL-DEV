@@ -14,8 +14,10 @@ import {
 } from 'lucide-react';
 import type { BackendUpdateStatus, ProjectTreeNode } from '../types/nexus';
 import {
+  buildDirectWispbyteUrl,
   canShareWispbyteFile,
   fetchVerifiedWispbyteZip,
+  issueWispbyteDownloadTicket,
   prepareServerWispbyteCache,
   shareWispbyteZip,
   type ReadyWispbyteZip,
@@ -54,6 +56,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
   const [wispbyteNotice, setWispbyteNotice] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [ackingUpdate, setAckingUpdate] = useState(false);
+  const [dlToken, setDlToken] = useState<string | null>(null);
 
   const [treeLoaded, setTreeLoaded] = useState(false);
 
@@ -72,9 +75,16 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
   }, [token]);
 
   useEffect(() => {
-    if (backendUpdate?.mode === 'workspace' && backendUpdate.needsUpdate) {
+    let active = true;
+    if (backendUpdate?.mode === 'workspace') {
       void prepareServerWispbyteCache(token, !backendUpdate.lastExportedAt);
+      void issueWispbyteDownloadTicket(token).then((ticket) => {
+        if (active && ticket) setDlToken(ticket);
+      });
     }
+    return () => {
+      active = false;
+    };
   }, [token, backendUpdate?.mode, backendUpdate?.needsUpdate, backendUpdate?.lastExportedAt, backendUpdate?.currentHash]);
 
   useEffect(() => {
@@ -116,8 +126,8 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
       setReadyWispbyteZip(result.zip);
       setWispbyteNotice(
         result.zip.mode === 'delta'
-          ? `ZIP pembaruan (${result.zip.sizeKb} KB, hanya berubah) diunduh: ${result.zip.included || 'index.js'}`
-          : `ZIP lengkap Wispbyte (${result.zip.sizeKb} KB) berhasil dibuat dan diunduh.`
+          ? `ZIP pembaruan (${result.zip.sizeKb} KB) siap: ${result.zip.included || 'index.js'}. Jika unduhan otomatis tidak berjalan di browser HP, ketuk "Simpan File ZIP" atau "Unduh Langsung" di bawah.`
+          : `ZIP lengkap Wispbyte (${result.zip.sizeKb} KB) siap. Jika unduhan otomatis tidak berjalan di browser HP, ketuk "Simpan File ZIP" atau "Unduh Langsung" di bawah.`
       );
       await onAfterWispbyteDownload();
     } catch {
@@ -298,35 +308,65 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
         </div>
       )}
 
-      {backendUpdate?.needsUpdate && backendUpdate.mode === 'workspace' && (
-        <div className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold text-white">Paket Deploy Wispbyte Server</h2>
-            <p className="text-xs text-zinc-300/80 mt-1">
-              Tersedia pembaruan untuk server Wispbyte ({backendUpdate.wispbyteArtifactsToReplace.join(', ') || 'paket server'}). Pilih unduh paket lengkap atau hanya paket yang diperbarui.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0 max-w-full">
-            <button
-              type="button"
-              onClick={() => handleDownloadWispbyteZip(true)}
-              disabled={downloadingWispbyte}
-              className="px-4 py-2.5 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Download Lengkap'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownloadWispbyteZip(false)}
-              disabled={downloadingWispbyte}
-              className="max-w-full px-4 py-2.5 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Hanya Paket yang Diperbarui'}
-              </span>
-            </button>
+      {backendUpdate?.mode !== 'wispbyte-runtime' && (
+        <div className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-white">Paket Deploy Wispbyte Server</h2>
+              <p className="text-xs text-zinc-300/85 mt-1 leading-relaxed">
+                {backendUpdate?.needsUpdate
+                  ? `Tersedia pembaruan untuk server Wispbyte (${backendUpdate.wispbyteArtifactsToReplace.join(', ') || 'index.js, dist/'}). Unduh ZIP di bawah, lalu upload & ekstrak ke /home/container/ sebelum menekan "Tandai Sudah Diupload".`
+                  : 'Status saat ini sudah sinkron, namun Anda tetap dapat mengunduh ulang paket Wispbyte (Lengkap atau ZIP langsung) kapan saja.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0 max-w-full">
+              {dlToken ? (
+                <>
+                  <a
+                    href={buildDirectWispbyteUrl(dlToken, true)}
+                    download="nexus-wispbyte-deploy.zip"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      setWispbyteNotice(
+                        'Mengunduh nexus-wispbyte-deploy.zip melalui browser... Setelah selesai upload ke Wispbyte, tekan "Tandai Sudah Diupload".'
+                      )
+                    }
+                    className="px-4 py-2.5 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Download Lengkap (.zip)</span>
+                  </a>
+                  {backendUpdate?.needsUpdate && (
+                    <a
+                      href={buildDirectWispbyteUrl(dlToken, false)}
+                      download="nexus-wispbyte-update-delta.zip"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        setWispbyteNotice(
+                          'Mengunduh paket pembaruan Wispbyte (.zip) melalui browser... Setelah selesai upload ke Wispbyte, tekan "Tandai Sudah Diupload".'
+                        )
+                      }
+                      className="max-w-full px-4 py-2.5 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Unduh Paket Pembaruan (.zip)</span>
+                    </a>
+                  )}
+                </>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => handleDownloadWispbyteZip(!backendUpdate?.needsUpdate)}
+                disabled={downloadingWispbyte}
+                className="px-4 py-2.5 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Buat & Simpan Alternatif'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -38,8 +38,10 @@ import type {
   UserAccountInfo,
 } from './types/nexus';
 import {
+  buildDirectWispbyteUrl,
   canShareWispbyteFile,
   fetchVerifiedWispbyteZip,
+  issueWispbyteDownloadTicket,
   prepareServerWispbyteCache,
   shareWispbyteZip,
   type ReadyWispbyteZip,
@@ -66,6 +68,7 @@ function AppShell() {
   const [downloadingWispbyte, setDownloadingWispbyte] = useState(false);
   const [readyWispbyteZip, setReadyWispbyteZip] = useState<ReadyWispbyteZip | null>(null);
   const [wispbyteError, setWispbyteError] = useState<string | null>(null);
+  const [wispbyteDlToken, setWispbyteDlToken] = useState<string | null>(null);
   const [wsOnline, setWsOnline] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -101,9 +104,14 @@ function AppShell() {
       if (!res.ok) return;
       const data = (await res.json()) as BackendUpdateStatus;
       setBackendUpdate(data);
-      if (data.mode === 'workspace' && data.needsUpdate && warmedCacheHashRef.current !== data.currentHash) {
-        warmedCacheHashRef.current = data.currentHash;
-        void prepareServerWispbyteCache(authToken, false);
+      if (data.mode === 'workspace') {
+        if (data.needsUpdate && warmedCacheHashRef.current !== data.currentHash) {
+          warmedCacheHashRef.current = data.currentHash;
+          void prepareServerWispbyteCache(authToken, !data.lastExportedAt);
+        }
+        void issueWispbyteDownloadTicket(authToken).then((ticket) => {
+          if (ticket) setWispbyteDlToken(ticket);
+        });
       }
     } catch {
       // ignore update status error
@@ -138,13 +146,14 @@ function AppShell() {
       if (updateData && typeof updateData.needsUpdate === 'boolean') {
         const parsedUpdate = updateData as BackendUpdateStatus;
         setBackendUpdate(parsedUpdate);
-        if (
-          parsedUpdate.mode === 'workspace' &&
-          parsedUpdate.needsUpdate &&
-          warmedCacheHashRef.current !== parsedUpdate.currentHash
-        ) {
-          warmedCacheHashRef.current = parsedUpdate.currentHash;
-          void prepareServerWispbyteCache(authToken, false);
+        if (parsedUpdate.mode === 'workspace') {
+          if (parsedUpdate.needsUpdate && warmedCacheHashRef.current !== parsedUpdate.currentHash) {
+            warmedCacheHashRef.current = parsedUpdate.currentHash;
+            void prepareServerWispbyteCache(authToken, !parsedUpdate.lastExportedAt);
+          }
+          void issueWispbyteDownloadTicket(authToken).then((ticket) => {
+            if (ticket) setWispbyteDlToken(ticket);
+          });
         }
       }
     } catch {
@@ -248,6 +257,7 @@ function AppShell() {
     setBackendUpdate(null);
     setReadyWispbyteZip(null);
     setWispbyteError(null);
+    setWispbyteDlToken(null);
     warmedCacheHashRef.current = null;
     setWsOnline(false);
     checkAuthStatus();
@@ -535,25 +545,59 @@ function AppShell() {
               <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
                 {backendUpdate.mode !== 'wispbyte-runtime' ? (
                   <>
+                    {wispbyteDlToken ? (
+                      <>
+                        <a
+                          href={buildDirectWispbyteUrl(wispbyteDlToken, true)}
+                          download="nexus-wispbyte-deploy.zip"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Download Lengkap (.zip)</span>
+                        </a>
+                        <a
+                          href={buildDirectWispbyteUrl(wispbyteDlToken, false)}
+                          download="nexus-wispbyte-update-delta.zip"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Unduh Paket Pembaruan (.zip)</span>
+                        </a>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDownloadWispbyte(true)}
+                          disabled={downloadingWispbyte}
+                          className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Download Lengkap'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDownloadWispbyte(false)}
+                          disabled={downloadingWispbyte}
+                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Hanya Paket yang Diperbarui'}
+                          </span>
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
-                      onClick={() => handleQuickDownloadWispbyte(true)}
-                      disabled={downloadingWispbyte}
-                      className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      onClick={handleAckBackendUpdate}
+                      className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-emerald-200 hover:text-white cursor-pointer whitespace-nowrap"
                     >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Download Lengkap'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickDownloadWispbyte(false)}
-                      disabled={downloadingWispbyte}
-                      className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">
-                        {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Hanya Paket yang Diperbarui'}
-                      </span>
+                      Tandai Sudah Diupload
                     </button>
                   </>
                 ) : (

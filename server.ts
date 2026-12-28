@@ -4483,7 +4483,8 @@ async function startServer(): Promise<void> {
   > | null = null;
 
   async function buildWispbyteZipPackage(
-    forceFull: boolean
+    forceFull: boolean,
+    allowFullFallback = false
   ): Promise<
     | { ok: true; data: CachedWispbyteZip }
     | { ok: false; status: number; error: string; needsUpdate?: boolean }
@@ -4502,27 +4503,35 @@ async function startServer(): Promise<void> {
     }
 
     const lastExport = store.lastWispbyteExport ?? null;
-    const isDelta = Boolean(lastExport) && !forceFull;
+    let isDelta = Boolean(lastExport) && !forceFull;
 
     const prevHashes = lastExport?.fileHashes ?? {};
     const allKeys = new Set([...Object.keys(snapshot.fileHashes), ...Object.keys(prevHashes)]);
     const changedSourceFiles = Array.from(allKeys).filter((k) => snapshot.fileHashes[k] !== prevHashes[k]);
 
-    const needIndexJs = !isDelta || changedSourceFiles.includes('server.ts');
-    const needDist =
+    let needIndexJs = !isDelta || changedSourceFiles.includes('server.ts');
+    let needDist =
       !isDelta ||
       changedSourceFiles.some((f) => f.startsWith('src/') || f === 'index.html' || f === 'vite.config.ts');
-    const needPackageJson = !isDelta || changedSourceFiles.includes('package.json');
-    const needEnvExample =
+    let needPackageJson = !isDelta || changedSourceFiles.includes('package.json');
+    let needEnvExample =
       fs.existsSync(envExamplePath) && (!isDelta || changedSourceFiles.includes('.env.example'));
 
     if (isDelta && !needIndexJs && !needDist && !needPackageJson && !needEnvExample) {
-      return {
-        ok: false,
-        status: 409,
-        error: 'Tidak ada file backend server yang berubah sejak sinkronisasi terakhir.',
-        needsUpdate: false,
-      };
+      if (allowFullFallback) {
+        isDelta = false;
+        needIndexJs = true;
+        needDist = true;
+        needPackageJson = true;
+        needEnvExample = fs.existsSync(envExamplePath);
+      } else {
+        return {
+          ok: false,
+          status: 409,
+          error: 'Tidak ada file backend server yang berubah sejak sinkronisasi terakhir.',
+          needsUpdate: false,
+        };
+      }
     }
 
     const cacheKey = `${snapshot.filesHash}:${isDelta ? `delta:${lastExport?.filesHash ?? ''}` : 'full'}`;
@@ -4750,7 +4759,9 @@ async function startServer(): Promise<void> {
       return;
     }
     const forceFull = req.query.full === '1' || req.query.full === 'true';
-    const result = await buildWispbyteZipPackage(forceFull);
+    const allowFullFallback =
+      req.query.allowFullFallback === '1' || typeof req.query.dlToken === 'string';
+    const result = await buildWispbyteZipPackage(forceFull, allowFullFallback);
     if (!result.ok) {
       if (typeof req.query.dlToken === 'string' && String(req.headers.accept || '').includes('text/html')) {
         sendDownloadError(req, res, result.status, result.error);
@@ -4763,25 +4774,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const remote = remoteManifestCache?.data ?? null;
-    store.lastWispbyteExport = {
-      filesHash: result.data.snapshot.filesHash,
-      exportedAt: result.data.exportedAt,
-      backendVersion: result.data.snapshot.backendVersion,
-      fileHashes: result.data.snapshot.fileHashes,
-      distAssetHashes: result.data.nextDistAssetHashes,
-      acknowledgedRemoteHash:
-        remote?.backendBuildHash ?? store.lastWispbyteExport?.acknowledgedRemoteHash ?? null,
-      acknowledgedRemoteVersion:
-        remote?.backendVersion ?? remote?.versionName ?? store.lastWispbyteExport?.acknowledgedRemoteVersion ?? null,
-    };
-    saveStore(store);
-    wispbyteZipCache = null;
-    broadcastToControllers({ type: 'backend:update_status' }, '__ADMIN_ONLY__');
-
+    // Do NOT auto-mark store.lastWispbyteExport here — otherwise if the browser blocks
+    // the download, the UI loses its update banner & buttons before the user ever receives the file.
+    // The user explicitly clicks "Tandai Sudah Diupload" once uploaded to Wispbyte.
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Length', String(result.data.buffer.length));
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `attachment; filename="${result.data.filename}"`);
     res.setHeader('X-Nexus-Wispbyte-Mode', result.data.mode);
     res.setHeader('X-Nexus-Wispbyte-Included', result.data.includedFiles.join(','));

@@ -1,6 +1,7 @@
 package com.nexusremote.agent.hardware
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -23,6 +24,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
@@ -121,6 +123,27 @@ class HardwareController(private val context: Context) {
 
     fun isGpsEnabled(): Boolean = locationTracker.isGpsProviderEnabled()
 
+    fun hasUsageStatsPermission(): Boolean {
+        return runCatching {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+    }
+
     fun isAppLockerEnforcementReady(): Boolean = isDeviceOwner() || isAccessibilityServiceReady()
 
     fun getEnforcementMode(): String {
@@ -165,7 +188,7 @@ class HardwareController(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun startFindAlarm(durationSeconds: Int = 120): Boolean {
+    fun startFindAlarm(durationSeconds: Int = 120, onAutoStopped: (() -> Unit)? = null): Boolean {
         val safeSecs = durationSeconds.coerceIn(10, 300)
         stopFindAlarm()
         return runCatching {
@@ -209,8 +232,10 @@ class HardwareController(private val context: Context) {
                     setFlashlight(torch)
                     runCatching { Thread.sleep(360L) }
                 }
-                if (alarmRunning.get()) {
+                if (alarmRunning.compareAndSet(true, false)) {
+                    alarmStrobeThread = null
                     stopFindAlarm()
+                    onAutoStopped?.invoke()
                 }
             }.apply {
                 isDaemon = true

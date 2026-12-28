@@ -72,6 +72,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nexusremote.agent.security.AgentSecureStore
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 class FullScreenMessageActivity : ComponentActivity() {
     companion object {
@@ -207,7 +208,7 @@ private fun FullScreenMessageView(
     body: String,
     sentBy: String,
     endsAtMs: Long,
-    onVerifyEmergencyPin: (String) -> Boolean,
+    onVerifyEmergencyPin: (String) -> AgentSecureStore.PinCheckResult,
     onAutoExpire: () -> Unit,
     onPinDismissed: () -> Unit
 ) {
@@ -356,7 +357,7 @@ private fun FullScreenMessageView(
                 val timerText = if (remainingSec >= 0L) {
                     val mins = remainingSec / 60L
                     val secs = remainingSec % 60L
-                    "Otomatis tertutup dalam ${String.format("%02d:%02d", mins, secs)}"
+                    "Otomatis tertutup dalam ${String.format(Locale.US, "%02d:%02d", mins, secs)}"
                 } else {
                     "Aktif sampai dimatikan dari Pengendali"
                 }
@@ -409,11 +410,20 @@ private fun FullScreenMessageView(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (onVerifyEmergencyPin(pinInput)) {
-                            showPinDialog = false
-                            onPinDismissed()
-                        } else {
-                            pinError = "PIN Darurat tidak cocok."
+                        when (val result = onVerifyEmergencyPin(pinInput)) {
+                            is AgentSecureStore.PinCheckResult.Success -> {
+                                showPinDialog = false
+                                onPinDismissed()
+                            }
+                            is AgentSecureStore.PinCheckResult.Invalid -> {
+                                pinError = "PIN tidak cocok (sisa ${result.remainingAttempts} percobaan)."
+                            }
+                            is AgentSecureStore.PinCheckResult.LockedOut -> {
+                                pinError = "PIN terkunci sementara (${result.secondsRemaining} dtk)."
+                            }
+                            is AgentSecureStore.PinCheckResult.NotConfigured -> {
+                                pinError = "PIN Darurat belum dikonfigurasi oleh Pengendali."
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6), contentColor = Color.White)
