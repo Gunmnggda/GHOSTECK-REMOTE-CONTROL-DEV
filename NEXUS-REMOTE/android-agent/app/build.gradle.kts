@@ -23,6 +23,7 @@ android {
             ?: "https://github.com/Gunmnggda/NEXUS-REMOTE/releases/download/latest/version.json"
         buildConfigField("String", "NEXUS_BASE_URL", "\"$nexusBaseUrl\"")
         buildConfigField("String", "NEXUS_UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
+        buildConfigField("String", "RELEASE_DATE", "\"13 Juli 2026\"")
     }
 
     signingConfigs {

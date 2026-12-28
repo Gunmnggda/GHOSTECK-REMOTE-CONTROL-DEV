@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -336,84 +337,7 @@ fun DashboardScreen(
         }
 
         if (activePanel == "overview") {
-            // Feature #4: 1-Click Focus / Emergency Lock Mode
-            if (selectedDevice != null) {
-                item {
-                    val fm = selectedDevice.focusMode
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        accent = if (fm.active) NexusColors.AmberWarn else cfg.backgroundStyle.primaryGlow
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (fm.active) Icons.Rounded.Lock else Icons.Rounded.Timer,
-                                    contentDescription = null,
-                                    tint = if (fm.active) NexusColors.AmberWarn else NexusColors.CyanAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (fm.active) "Mode Fokus Aktif — ${selectedDevice.name}" else "Mode Fokus 1 Klik",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NexusColors.TextPrimary
-                                    )
-                                    Text(
-                                        text = if (fm.active) {
-                                            "${fm.packages.size} aplikasi hiburan dikunci" + (if (!fm.endsAt.isNullOrBlank()) " · Berakhir otomatis" else " · Sampai dimatikan")
-                                        } else {
-                                            "Kunci instan aplikasi hiburan pada ${selectedDevice.name} (Telepon & SMS tetap aktif)."
-                                        },
-                                        fontSize = 11.sp,
-                                        color = if (fm.active) NexusColors.AmberWarn else NexusColors.TextMuted
-                                    )
-                                }
-                            }
-                            if (fm.active) {
-                                Button(
-                                    onClick = { onSetFocusMode(selectedDevice.id, false, 0) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = NexusColors.AmberWarn,
-                                        contentColor = NexusColors.CanvasDeep
-                                    )
-                                ) {
-                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Matikan Mode Fokus", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-                            } else {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    listOf(15 to "15 mnt", 60 to "1 Jam", 180 to "3 Jam", 0 to "Manual").forEach { (mins, lbl) ->
-                                        OutlinedButton(
-                                            onClick = { onSetFocusMode(selectedDevice.id, true, mins) },
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // Hero Greeting & Status Koneksi (anchor utama di paling atas Ringkasan)
 
             // Hero Greeting & Status Koneksi
             item {
@@ -727,6 +651,7 @@ fun DashboardScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(44.dp)
                                     .clip(RoundedCornerShape(ctaShapeRadius))
                                     .background(primaryCtaBrush)
                                     .border(
@@ -745,8 +670,7 @@ fun DashboardScreen(
                                     .clickable {
                                         onRequestAddDevice()
                                         onNavigate(NexusRoutes.DEVICE_MANAGER)
-                                    }
-                                    .padding(vertical = 11.dp),
+                                    },
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -905,7 +829,7 @@ fun DashboardScreen(
                                         RoundedCornerShape(if (cfg.backgroundStyle.isMangaPaper) 6.dp else 12.dp)
                                     )
                                     .clickable(enabled = !isReconnecting) { onReconnectDevice(selectedDevice.id) }
-                                    .padding(vertical = 10.dp),
+                                    .height(42.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -921,6 +845,86 @@ fun DashboardScreen(
                                     fontSize = 12.5.sp,
                                     color = reconnectFg
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Feature #4: 1-Click Focus / Emergency Lock Mode (4 tombol sejajar simetris)
+            if (selectedDevice != null) {
+                item {
+                    val fm = selectedDevice.focusMode
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        accent = if (fm.active) NexusColors.AmberWarn else cfg.backgroundStyle.primaryGlow
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (fm.active) Icons.Rounded.Lock else Icons.Rounded.Timer,
+                                    contentDescription = null,
+                                    tint = if (fm.active) NexusColors.AmberWarn else NexusColors.CyanAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (fm.active) "Mode Fokus Aktif — ${selectedDevice.name}" else "Mode Fokus 1 Klik",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = if (fm.active) {
+                                            "${fm.packages.size} aplikasi hiburan dikunci" + (if (!fm.endsAt.isNullOrBlank()) " · Berakhir otomatis" else " · Sampai dimatikan")
+                                        } else {
+                                            "Kunci instan aplikasi hiburan pada ${selectedDevice.name} (Telepon & SMS tetap aktif)."
+                                        },
+                                        fontSize = 11.sp,
+                                        color = if (fm.active) NexusColors.AmberWarn else NexusColors.TextMuted
+                                    )
+                                }
+                            }
+                            if (fm.active) {
+                                Button(
+                                    onClick = { onSetFocusMode(selectedDevice.id, false, 0) },
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NexusColors.AmberWarn,
+                                        contentColor = NexusColors.CanvasDeep
+                                    )
+                                ) {
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Matikan Mode Fokus", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(15 to "15 mnt", 60 to "1 Jam", 180 to "3 Jam", 0 to "Manual").forEach { (mins, lbl) ->
+                                        OutlinedButton(
+                                            onClick = { onSetFocusMode(selectedDevice.id, true, mins) },
+                                            modifier = Modifier.weight(1f).height(38.dp),
+                                            shape = RoundedCornerShape(11.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(12.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text(lbl, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1037,7 +1041,7 @@ fun DashboardScreen(
                     }
                     QuickActionTile(
                         title = "Info & Pengembang",
-                        subtitle = "Gunn Manggda · v${BuildConfig.VERSION_NAME}",
+                        subtitle = "Gunn Manggda · v${BuildConfig.VERSION_NAME} · Rilis ${BuildConfig.RELEASE_DATE}",
                         icon = Icons.Rounded.Info,
                         accent = NexusColors.EmeraldOk,
                         onClick = { onNavigate(NexusRoutes.INFO) },
@@ -1209,9 +1213,9 @@ fun DashboardScreen(
                             }
                         }
 
-                        FlowRow(
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             OutlinedButton(
@@ -1219,36 +1223,39 @@ fun DashboardScreen(
                                     onSelectDevice(device.id)
                                     onNavigate(NexusRoutes.LIVE_SCREEN)
                                 },
-                                modifier = Modifier.weight(1f).widthIn(min = 96.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                             ) {
-                                Icon(Icons.Rounded.CastConnected, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.CastConnected, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Live Layar", fontSize = 11.sp, maxLines = 1)
+                                Text("Live", fontSize = 11.5.sp, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
                                     onSelectDevice(device.id)
                                     onNavigate(NexusRoutes.DEVICE_MONITOR)
                                 },
-                                modifier = Modifier.weight(1f).widthIn(min = 96.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                             ) {
-                                Icon(Icons.Rounded.Analytics, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Analytics, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Monitor", fontSize = 11.sp, maxLines = 1)
+                                Text("Monitor", fontSize = 11.5.sp, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
                                     onSelectDevice(device.id)
                                     onNavigate(NexusRoutes.APP_LOCKER)
                                 },
-                                modifier = Modifier.weight(1f).widthIn(min = 88.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.weight(1f).height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Kunci", fontSize = 11.sp, maxLines = 1)
+                                Text("Kunci", fontSize = 11.5.sp, maxLines = 1)
                             }
                         }
                     }
@@ -1307,7 +1314,7 @@ fun DashboardScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )
@@ -1422,6 +1429,7 @@ private fun QuickActionTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 104.dp)
                 .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically

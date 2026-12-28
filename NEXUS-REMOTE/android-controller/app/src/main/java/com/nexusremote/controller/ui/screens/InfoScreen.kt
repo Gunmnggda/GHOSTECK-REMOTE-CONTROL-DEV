@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -124,6 +125,7 @@ fun InfoScreen(
                             )
 
                             InfoRow("Versi Terpasang", "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                            InfoRow("Tanggal Rilis", BuildConfig.RELEASE_DATE)
                             InfoRow("Paket Aplikasi", BuildConfig.APPLICATION_ID)
                             InfoRow("Status Koneksi", if (wsConnected) "Terhubung Langsung" else "Siaga / Menyambung")
                             InfoRow("Perangkat Terhubung", "$devicesCount Perangkat")
@@ -151,10 +153,11 @@ fun InfoScreen(
                                 OutlinedButton(
                                     onClick = onCheckForUpdates,
                                     enabled = !updateState.checking && updateState.downloadingProgress == null,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    modifier = Modifier.weight(1f).height(42.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                                 ) {
-                                    Text(if (updateState.checking) "Memeriksa..." else "Cek Pembaruan", fontSize = 12.sp)
+                                    Text(if (updateState.checking) "Memeriksa..." else "Cek Pembaruan", fontSize = 12.sp, maxLines = 1)
                                 }
                                 if (updateState.available != null) {
                                     Button(
@@ -166,8 +169,9 @@ fun InfoScreen(
                                             }
                                         },
                                         enabled = updateState.downloadingProgress == null,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).height(42.dp),
                                         shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = NexusColors.EmeraldOk,
                                             contentColor = NexusColors.CanvasDeep
@@ -177,10 +181,11 @@ fun InfoScreen(
                                             text = when {
                                                 updateState.needsInstallPermission -> "Izinkan Instal"
                                                 updateState.downloadingProgress != null -> "${updateState.downloadingProgress}%"
-                                                else -> "Lihat & Perbarui"
+                                                else -> "Perbarui"
                                             },
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -233,7 +238,7 @@ fun InfoScreen(
                             InfoRow("Peran", "Full-Stack Android & Backend Architect")
                             InfoRow("Platform", "Android Native (Kotlin · Jetpack Compose)")
                             InfoRow("Desain UI", "NEXUS Liquid Glass System")
-                            InfoRow("Tahun Rilis", "2026")
+                            InfoRow("Tanggal Rilis", BuildConfig.RELEASE_DATE)
                         }
                     }
                 }
@@ -301,7 +306,7 @@ fun InfoScreen(
         item {
             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · © 2026 Gunn Manggda",
+                    text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )

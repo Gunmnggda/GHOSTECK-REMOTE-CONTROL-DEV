@@ -296,6 +296,7 @@ jobs:
             const payload = {
               versionCode: nextCode,
               versionName: nextName,
+              releaseDate: "13 Juli 2026",
               controllerUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/latest/nexus-controller-release.apk`,
               agentUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/latest/nexus-agent-release.apk`,
               changelog,
@@ -312,6 +313,7 @@ jobs:
             fs.writeFileSync("release-assets/version.json", JSON.stringify(payload, null, 2));
             fs.writeFileSync("release-assets/RELEASE_NOTES.md", [
               `### Pembaruan NEXUS REMOTE v${nextName} (Build ${nextCode})`,
+              `**Tanggal Rilis:** 13 Juli 2026`,
               "",
               "**Apa yang baru?**",
               bulletNotes,

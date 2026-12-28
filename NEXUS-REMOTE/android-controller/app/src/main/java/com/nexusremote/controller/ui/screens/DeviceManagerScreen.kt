@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -424,10 +425,10 @@ fun DeviceManagerScreen(
                                 }
                             }
 
-                            FlowRow(
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Button(
                                     onClick = {
@@ -438,7 +439,11 @@ fun DeviceManagerScreen(
                                         }
                                     },
                                     enabled = !inviteLoading,
-                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = NexusColors.CyanAccent,
                                         contentColor = NexusColors.CanvasDeep
@@ -447,25 +452,41 @@ fun DeviceManagerScreen(
                                     if (inviteLoading) {
                                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = NexusColors.CanvasDeep)
                                     } else {
-                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                                     }
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (activeInvite == null) "Buat & Bagikan Link" else "Bagikan Link", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = if (activeInvite == null) "Buat & Bagikan Link" else "Bagikan",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1
+                                    )
                                 }
                                 if (activeInvite != null) {
                                     OutlinedButton(
                                         onClick = { copyText("NEXUS Join URL", activeInvite.joinUrl, "Tautan undangan disalin") },
-                                        shape = RoundedCornerShape(14.dp)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                     ) {
-                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Salin Link", fontSize = 12.sp)
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("Salin", fontSize = 11.5.sp, maxLines = 1)
                                     }
-                                    TextButton(
+                                    OutlinedButton(
                                         onClick = { onGenerateInvite(inviteHours, inviteMaxUses) { shareInvite(it) } },
-                                        enabled = !inviteLoading
+                                        enabled = !inviteLoading,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                     ) {
-                                        Text("Buat Baru", fontSize = 12.sp, color = NexusColors.CyanAccent)
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Baru", fontSize = 11.5.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -677,25 +698,37 @@ fun DeviceManagerScreen(
                                             fontSize = 11.sp,
                                             color = NexusColors.TextMuted
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             OutlinedButton(
                                                 onClick = { onGeneratePairing() },
-                                                shape = RoundedCornerShape(12.dp)
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                             ) {
                                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Perbarui QR", fontSize = 12.sp)
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Perbarui QR", fontSize = 12.sp, maxLines = 1)
                                             }
-                                            TextButton(
+                                            OutlinedButton(
                                                 onClick = {
                                                     qrRevealed = false
                                                     pinRevealed = false
                                                     onClearPairing()
-                                                }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                             ) {
                                                 Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(15.dp), tint = NexusColors.TextMuted)
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Sembunyikan", fontSize = 12.sp, color = NexusColors.TextMuted)
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Sembunyikan", fontSize = 12.sp, color = NexusColors.TextMuted, maxLines = 1)
                                             }
                                         }
                                     }
@@ -756,38 +789,53 @@ fun DeviceManagerScreen(
                                             fontSize = 11.sp,
                                             color = NexusColors.TextMuted
                                         )
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Button(
                                                 onClick = { copyPin(activePairing.pin) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp),
                                                 shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                                 colors = ButtonDefaults.buttonColors(
                                                     containerColor = NexusColors.CyanAccent,
                                                     contentColor = NexusColors.CanvasDeep
                                                 )
                                             ) {
-                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Salin PIN", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text("Salin", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                             }
                                             OutlinedButton(
                                                 onClick = { onGeneratePairing() },
-                                                shape = RoundedCornerShape(12.dp)
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Perbarui", fontSize = 12.sp)
+                                                Text("Baru", fontSize = 11.5.sp, maxLines = 1)
                                             }
-                                            TextButton(
+                                            OutlinedButton(
                                                 onClick = {
                                                     qrRevealed = false
                                                     pinRevealed = false
                                                     onClearPairing()
-                                                }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                             ) {
-                                                Text("Sembunyikan", fontSize = 12.sp, color = NexusColors.TextMuted)
+                                                Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(14.dp), tint = NexusColors.TextMuted)
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Tutup", fontSize = 11.5.sp, color = NexusColors.TextMuted, maxLines = 1)
                                             }
                                         }
                                     }
@@ -820,19 +868,23 @@ fun DeviceManagerScreen(
                                     fontSize = 12.sp,
                                     color = NexusColors.TextMuted
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Button(
                                         onClick = { onApprovePairing(pending.id) },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).height(42.dp),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text("Setujui")
+                                        Text("Setujui", fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                     OutlinedButton(
                                         onClick = { onRejectPairing(pending.id) },
+                                        modifier = Modifier.weight(1f).height(42.dp),
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
-                                        Text("Tolak")
+                                        Text("Tolak", maxLines = 1)
                                     }
                                 }
                             }
@@ -984,31 +1036,38 @@ fun DeviceManagerScreen(
                                     }
                                 }
 
-                                FlowRow(
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = { onSelectDevice(device.id) },
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Text(if (selected) "Terpilih" else "Pilih", fontSize = 12.sp)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { editingDevice = device },
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Edit", fontSize = 12.sp)
-                                        }
+                                    OutlinedButton(
+                                        onClick = { onSelectDevice(device.id) },
+                                        modifier = Modifier.weight(1f).height(38.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text(if (selected) "Terpilih" else "Pilih", fontSize = 11.5.sp, maxLines = 1)
                                     }
-                                    TextButton(onClick = { pendingRevokeDevice = device }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = NexusColors.RoseAlert, modifier = Modifier.size(16.dp))
+                                    OutlinedButton(
+                                        onClick = { editingDevice = device },
+                                        modifier = Modifier.weight(1f).height(38.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Cabut Akses", color = NexusColors.RoseAlert, fontSize = 12.sp)
+                                        Text("Edit", fontSize = 11.5.sp, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { pendingRevokeDevice = device },
+                                        modifier = Modifier.weight(1f).height(38.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = NexusColors.RoseAlert, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Cabut", color = NexusColors.RoseAlert, fontSize = 11.5.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -1020,7 +1079,7 @@ fun DeviceManagerScreen(
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                        text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                         fontSize = 11.sp,
                         color = NexusColors.TextMuted
                     )

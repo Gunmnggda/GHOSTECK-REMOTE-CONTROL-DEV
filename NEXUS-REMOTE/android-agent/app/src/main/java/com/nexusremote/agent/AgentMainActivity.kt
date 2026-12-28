@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -2627,9 +2628,8 @@ class AgentMainActivity : ComponentActivity() {
                                                         fontSize = 12.sp,
                                                         color = AgentPalette.TextBody
                                                     )
-                                                    FlowRow(
+                                                    Row(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Button(
@@ -2644,11 +2644,12 @@ class AgentMainActivity : ComponentActivity() {
                                                                     )
                                                                 )
                                                             },
-                                                            modifier = Modifier.weight(1f).widthIn(min = 120.dp),
+                                                            modifier = Modifier.weight(1f).height(42.dp),
                                                             shape = RoundedCornerShape(12.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                                             colors = ButtonDefaults.buttonColors(containerColor = AgentPalette.PrimaryAccent, contentColor = AgentPalette.CanvasDeep)
                                                         ) {
-                                                            Text("Tinjau Izin", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                            Text("Tinjau Izin", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                                                         }
                                                         OutlinedButton(
                                                             onClick = {
@@ -2660,10 +2661,11 @@ class AgentMainActivity : ComponentActivity() {
                                                                 )
                                                                 AgentLiveState.clearPendingPrompt(pendingLive.sessionId)
                                                             },
-                                                            modifier = Modifier.weight(1f).widthIn(min = 110.dp),
-                                                            shape = RoundedCornerShape(12.dp)
+                                                            modifier = Modifier.weight(1f).height(42.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                                         ) {
-                                                            Text("Tolak", color = AgentPalette.RoseLight, fontSize = 12.sp)
+                                                            Text("Tolak", color = AgentPalette.RoseLight, fontSize = 12.sp, maxLines = 1)
                                                         }
                                                     }
                                                 }
@@ -2693,29 +2695,30 @@ class AgentMainActivity : ComponentActivity() {
                                                             textColor = if (liveSnap.controlApproved) AgentPalette.VioletChipText else AgentPalette.EmeraldOk
                                                         )
                                                     }
-                                                    FlowRow(
+                                                    Row(
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         if (liveSnap.controlApproved) {
                                                             OutlinedButton(
                                                                 onClick = { NexusScreenShareService.revokeRemoteControl(applicationContext) },
-                                                                modifier = Modifier.weight(1f).widthIn(min = 120.dp),
-                                                                shape = RoundedCornerShape(12.dp)
+                                                                modifier = Modifier.weight(1f).height(42.dp),
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                                             ) {
-                                                                Text("Cabut Kendali", fontSize = 11.sp, color = AgentPalette.AmberWarn)
+                                                                Text("Cabut Kendali", fontSize = 11.5.sp, color = AgentPalette.AmberWarn, maxLines = 1)
                                                             }
                                                         }
                                                         Button(
                                                             onClick = { NexusScreenShareService.stopActiveShare(applicationContext, "Dihentikan dari beranda NEXUS") },
-                                                            modifier = Modifier.weight(1f).widthIn(min = 120.dp),
+                                                            modifier = Modifier.weight(1f).height(42.dp),
                                                             shape = RoundedCornerShape(12.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                                             colors = ButtonDefaults.buttonColors(containerColor = AgentPalette.RoseAlert, contentColor = AgentPalette.CanvasDeep)
                                                         ) {
                                                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                                             Spacer(Modifier.width(4.dp))
-                                                            Text("Hentikan Live", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                            Text("Hentikan Live", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                                                         }
                                                     }
                                                 }
@@ -2860,7 +2863,7 @@ class AgentMainActivity : ComponentActivity() {
                                                 if (!fullyOptimized && !permissionsSetupDone) {
                                                     Button(
                                                         onClick = { launchNextMissingPermission() },
-                                                        modifier = Modifier.fillMaxWidth(),
+                                                        modifier = Modifier.fillMaxWidth().height(42.dp),
                                                         shape = RoundedCornerShape(12.dp),
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = AgentPalette.PrimaryAccent,
@@ -2876,7 +2879,8 @@ class AgentMainActivity : ComponentActivity() {
                                                                 else -> "Setup Cepat (3/3: Baterai Latar)"
                                                             },
                                                             fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Bold
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1
                                                         )
                                                     }
                                                 } else if (fullyOptimized) {
@@ -2897,42 +2901,48 @@ class AgentMainActivity : ComponentActivity() {
                                             // Kartu Hubungkan ke Pengendali atau Status Koneksi Perangkat
                                             if (!isPaired) {
                                                 AgentGlassCard(accent = AgentPalette.PrimaryAccent, cardPadding = cardPad) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text("Hubungkan Perangkat", fontWeight = FontWeight.Bold, color = AgentPalette.TextPrimary, fontSize = 15.sp)
-                                                            Text("Pindai QR atau masukkan PIN pemasangan 6 digit", fontSize = 11.sp, color = AgentPalette.TextMuted)
-                                                        }
-                                                        TextButton(onClick = {
-                                                            val opts = ScanOptions().apply {
-                                                                setPrompt("Pindai Kode QR dari NEXUS REMOTE")
-                                                                setBeepEnabled(false)
-                                                            }
-                                                            qrLauncher.launch(opts)
-                                                        }) {
-                                                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(16.dp))
-                                                            Spacer(Modifier.width(4.dp))
-                                                            Text("Pindai QR", color = AgentPalette.PrimaryAccent)
-                                                        }
+                                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        Text("Hubungkan Perangkat", fontWeight = FontWeight.Bold, color = AgentPalette.TextPrimary, fontSize = 15.sp)
+                                                        Text("Pilih pindai QR, kode undangan otomatis, atau input PIN 6 digit", fontSize = 11.sp, color = AgentPalette.TextMuted)
                                                     }
 
-                                                    OutlinedButton(
-                                                        onClick = { checkPendingInvite(forceFromManual = true) },
-                                                        enabled = !claimingInvite,
+                                                    Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        shape = RoundedCornerShape(14.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        Icon(Icons.Rounded.Link, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(16.dp))
-                                                        Spacer(Modifier.width(6.dp))
-                                                        Text(
-                                                            text = if (claimingInvite) "Menghubungkan Otomatis..." else "Tempel Kode Undangan Otomatis",
-                                                            color = AgentPalette.PrimaryAccent,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                val opts = ScanOptions().apply {
+                                                                    setPrompt("Pindai Kode QR dari NEXUS REMOTE")
+                                                                    setBeepEnabled(false)
+                                                                }
+                                                                qrLauncher.launch(opts)
+                                                            },
+                                                            modifier = Modifier.weight(1f).height(40.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                        ) {
+                                                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(5.dp))
+                                                            Text("Pindai QR", color = AgentPalette.PrimaryAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                                        }
+                                                        OutlinedButton(
+                                                            onClick = { checkPendingInvite(forceFromManual = true) },
+                                                            enabled = !claimingInvite,
+                                                            modifier = Modifier.weight(1f).height(40.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                        ) {
+                                                            Icon(Icons.Rounded.Link, contentDescription = null, tint = AgentPalette.PrimaryAccent, modifier = Modifier.size(16.dp))
+                                                            Spacer(Modifier.width(5.dp))
+                                                            Text(
+                                                                text = if (claimingInvite) "Memuat..." else "Kode Undangan",
+                                                                color = AgentPalette.PrimaryAccent,
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                maxLines = 1
+                                                            )
+                                                        }
                                                     }
 
                                                     val agentUrlNeedsSetup = serverUrlDraft.isBlank() ||
@@ -3096,14 +3106,14 @@ class AgentMainActivity : ComponentActivity() {
                                                                 status = "Waktu tunggu pemasangan habis"
                                                             }
                                                         },
-                                                        modifier = Modifier.fillMaxWidth(),
+                                                        modifier = Modifier.fillMaxWidth().height(44.dp),
                                                         shape = RoundedCornerShape(14.dp),
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = AgentPalette.PrimaryAccent,
                                                             contentColor = AgentPalette.CanvasDeep
                                                         )
                                                     ) {
-                                                        Text("Hubungkan & Pasangkan Perangkat", fontWeight = FontWeight.Bold)
+                                                        Text("Hubungkan & Pasangkan Perangkat", fontWeight = FontWeight.Bold, maxLines = 1)
                                                     }
                                                 }
                                             } else {
@@ -4229,48 +4239,66 @@ class AgentMainActivity : ComponentActivity() {
 
                                     // Kartu Versi APK & Update selalu rapi di bagian paling bawah setiap tab
                                     AgentGlassCard(cardPadding = cardPad) {
-                                        FlowRow(
+                                        Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Column(modifier = Modifier.widthIn(min = 160.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = "NEXUS · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                                    text = "NEXUS · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                                                     fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontWeight = FontWeight.Bold,
                                                     color = AgentPalette.TextPrimary
                                                 )
                                                 Text(
-                                                    text = updateStatusText ?: "Dikembangkan oleh Gunn Manggda · Update otomatis siap.",
-                                                    fontSize = 10.sp,
+                                                    text = "Rilis ${BuildConfig.RELEASE_DATE} · Gunn Manggda",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = AgentPalette.PrimaryAccent
+                                                )
+                                                Text(
+                                                    text = updateStatusText ?: "Update otomatis siap memeriksa rilis terbaru.",
+                                                    fontSize = 10.5.sp,
                                                     color = AgentPalette.TextMuted
                                                 )
                                             }
                                             Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                TextButton(
+                                                OutlinedButton(
                                                     onClick = { runUpdateCheck(autoDownload = false, forceShowOverlay = true, isManual = true) },
-                                                    enabled = !updateChecking && updateDownloadPct == null
+                                                    enabled = !updateChecking && updateDownloadPct == null,
+                                                    modifier = Modifier.weight(1f).height(38.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                                 ) {
                                                     Text(
                                                         text = if (updateChecking) "Memeriksa..." else "Cek Update",
                                                         color = AgentPalette.PrimaryAccent,
-                                                        fontSize = 12.sp
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
                                                     )
                                                 }
                                                 if (availableUpdate != null) {
-                                                    TextButton(
+                                                    Button(
                                                         onClick = { showUpdateOverlay = true },
-                                                        enabled = updateDownloadPct == null
+                                                        enabled = updateDownloadPct == null,
+                                                        modifier = Modifier.weight(1f).height(38.dp),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = AgentPalette.EmeraldOk,
+                                                            contentColor = AgentPalette.CanvasDeep
+                                                        )
                                                     ) {
                                                         Text(
                                                             text = "Perbarui",
-                                                            color = AgentPalette.EmeraldOk,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Bold
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1
                                                         )
                                                     }
                                                 }
