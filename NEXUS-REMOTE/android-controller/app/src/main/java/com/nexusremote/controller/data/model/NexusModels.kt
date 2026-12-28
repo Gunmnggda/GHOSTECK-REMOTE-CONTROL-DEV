@@ -209,7 +209,7 @@ data class CustomLockState(
     val id: String = "",
     val title: String = "Perangkat Terkunci",
     val message: String = "",
-    val pinLength: Int = 4,
+    val pinLength: Int = 6,
     val startedAt: String? = null,
     val lockedBy: String = "Pengendali"
 )

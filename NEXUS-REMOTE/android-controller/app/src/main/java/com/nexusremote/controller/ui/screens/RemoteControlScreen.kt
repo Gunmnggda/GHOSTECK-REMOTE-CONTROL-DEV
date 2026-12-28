@@ -620,27 +620,27 @@ fun RemoteControlScreen(
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = NexusColors.TextPrimary,
                     unfocusedTextColor = NexusColors.TextPrimary,
-                    focusedBorderColor = NexusColors.EmeraldOk,
+                    focusedBorderColor = Color(0xFFEF4444),
                     unfocusedBorderColor = Color(0x38FFFFFF),
-                    focusedLabelColor = NexusColors.EmeraldOk,
+                    focusedLabelColor = Color(0xFFEF4444),
                     unfocusedLabelColor = NexusColors.TextMuted
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (activeCustomLock != null && activeCustomLock.active) {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.EmeraldOk) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = Color(0xFFEF4444)) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.EmeraldOk)
+                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFEF4444))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "HP Target Sedang Dikunci (PIN ${activeCustomLock.pinLength} Digit)",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
-                                            color = NexusColors.EmeraldOk
+                                            color = Color(0xFFEF4444)
                                         )
                                         Text(
                                             text = "Aktif sejak ${activeCustomLock.startedAt ?: "-"}",
@@ -653,7 +653,7 @@ fun RemoteControlScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
-                                        .border(1.dp, NexusColors.EmeraldOk.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                         .padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -674,8 +674,8 @@ fun RemoteControlScreen(
                                     modifier = Modifier.fillMaxWidth().height(42.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = NexusColors.EmeraldOk,
-                                        contentColor = NexusColors.CanvasDeep
+                                        containerColor = Color(0xFFEF4444),
+                                        contentColor = Color.White
                                     )
                                 ) {
                                     Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -686,17 +686,17 @@ fun RemoteControlScreen(
                         }
                     }
 
-                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.EmeraldOk) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = Color(0xFFEF4444)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.EmeraldOk)
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFFEF4444))
                                 Column {
-                                    Text("Kunci HP dengan PIN Custom", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text("Kunci HP dengan PIN 6 Digit (0–9)", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
                                     Text(
-                                        text = "Gunakan PIN angka 4–8 digit. HP target akan terkunci penuh dan hanya bisa dibuka dengan PIN ini atau dimatikan dari jarak jauh.",
+                                        text = "Gunakan tepat 6 digit angka (0–9). Layar horor akan mengunci penuh HP target hingga PIN benar atau dimatikan dari jauh.",
                                         fontSize = 11.sp,
                                         color = NexusColors.TextMuted
                                     )
@@ -725,9 +725,9 @@ fun RemoteControlScreen(
                             OutlinedTextField(
                                 value = lockPassword,
                                 onValueChange = { raw ->
-                                    lockPassword = raw.filter(Char::isDigit).take(8)
+                                    lockPassword = raw.filter(Char::isDigit).take(6)
                                 },
-                                label = { Text("PIN Angka Custom (4–8 digit)") },
+                                label = { Text("PIN Angka 6 Digit (0–9)") },
                                 singleLine = true,
                                 visualTransformation = if (showLockPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
@@ -747,7 +747,7 @@ fun RemoteControlScreen(
                             Button(
                                 onClick = {
                                     val pin = lockPassword.filter(Char::isDigit)
-                                    if (pin.length in 4..8) {
+                                    if (pin.length == 6) {
                                         onActivateCustomLock(
                                             device.id,
                                             pin,
@@ -757,17 +757,17 @@ fun RemoteControlScreen(
                                         lockPassword = ""
                                     }
                                 },
-                                enabled = device.online && lockPassword.length in 4..8,
+                                enabled = device.online && lockPassword.length == 6,
                                 modifier = Modifier.fillMaxWidth().height(44.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NexusColors.EmeraldOk,
-                                    contentColor = NexusColors.CanvasDeep
+                                    containerColor = Color(0xFFEF4444),
+                                    contentColor = Color.White
                                 )
                             ) {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Aktifkan Kunci PIN", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                Text("Aktifkan Kunci PIN 6 Digit", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                             }
                         }
                     }

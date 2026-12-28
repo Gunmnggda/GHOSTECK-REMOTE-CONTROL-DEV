@@ -5,22 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color as AndroidColor
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
-import android.util.Log
-import android.view.Surface
-import android.view.TextureView
 import android.view.WindowManager
-import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -65,7 +55,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -76,13 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -90,15 +76,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.nexusremote.agent.R
 import com.nexusremote.agent.security.AgentSecureStore
 import com.nexusremote.agent.service.NexusForegroundService
 import kotlinx.coroutines.delay
@@ -362,9 +343,6 @@ private fun FullScreenMessageView(
     onAutoExpire: () -> Unit,
     onPinDismissed: () -> Unit
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
     var remainingSec by remember(endsAtMs) {
         mutableLongStateOf(if (endsAtMs > 0L) ((endsAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L) else -1L)
     }
@@ -386,97 +364,6 @@ private fun FullScreenMessageView(
             }
             delay(500L)
         }
-    }
-
-    val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
-    val surfaceRef = remember { arrayOfNulls<Surface>(1) }
-    val disposedRef = remember { booleanArrayOf(false) }
-    val preparedRef = remember { booleanArrayOf(false) }
-    val foregroundRef = remember {
-        booleanArrayOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-    }
-
-    fun releaseVideo() {
-        preparedRef[0] = false
-        runCatching {
-            mediaPlayerRef[0]?.let { mp ->
-                mp.setOnPreparedListener(null)
-                mp.setOnVideoSizeChangedListener(null)
-                mp.setOnErrorListener(null)
-                runCatching { mp.setVolume(0f, 0f) }
-                runCatching { if (mp.isPlaying) mp.stop() }
-                mp.release()
-            }
-        }
-        mediaPlayerRef[0] = null
-        runCatching { surfaceRef[0]?.release() }
-        surfaceRef[0] = null
-    }
-
-    fun applyCenterCropTransform(
-        textureView: TextureView,
-        viewWidth: Int,
-        viewHeight: Int,
-        videoWidth: Int,
-        videoHeight: Int,
-    ) {
-        if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
-        val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
-        val viewRatio = viewWidth.toFloat() / viewHeight.toFloat()
-        val scaleX: Float
-        val scaleY: Float
-        if (videoRatio > viewRatio) {
-            scaleX = videoRatio / viewRatio
-            scaleY = 1f
-        } else {
-            scaleX = 1f
-            scaleY = viewRatio / videoRatio
-        }
-        val matrix = Matrix()
-        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
-        textureView.setTransform(matrix)
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        disposedRef[0] = false
-        foregroundRef[0] = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    foregroundRef[0] = true
-                    if (preparedRef[0]) {
-                        runCatching {
-                            mediaPlayerRef[0]?.let { mp ->
-                                mp.setVolume(0f, 0f)
-                                if (!mp.isPlaying) mp.start()
-                            }
-                        }
-                    }
-                }
-                Lifecycle.Event.ON_PAUSE,
-                Lifecycle.Event.ON_STOP,
-                Lifecycle.Event.ON_DESTROY -> {
-                    foregroundRef[0] = false
-                    runCatching {
-                        mediaPlayerRef[0]?.let { mp ->
-                            if (mp.isPlaying) mp.pause()
-                        }
-                    }
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            disposedRef[0] = true
-            foregroundRef[0] = false
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            releaseVideo()
-        }
-    }
-
-    val videoUri = remember(context) {
-        Uri.parse("android.resource://${context.packageName}/${R.raw.nexus_eye_intro}")
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "nexus_msg_effects")
@@ -616,153 +503,16 @@ private fun FullScreenMessageView(
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // 1) Eye backdrop (vector fallback + looping muted R.raw.nexus_eye_intro video)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val radius = size.minDimension * 0.34f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x55DC2626), Color(0x227F1D1D), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = radius * 1.8f
-                ),
-                radius = radius * 1.8f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = Color(0x66EF4444),
-                radius = radius * (0.94f + 0.06f * pulse),
-                center = Offset(cx, cy),
-                style = Stroke(width = 3f)
-            )
-            drawCircle(
-                color = Color(0x88F87171),
-                radius = radius * 0.42f,
-                center = Offset(cx, cy)
-            )
-        }
-
-        AndroidView(
+        // 1) Shared terrifying horror atmosphere (eye video + blood veins + claw slashes + blood drips + VHS flicker)
+        HorrorAtmosphereBackdrop(
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val container = FrameLayout(ctx).apply {
-                    setBackgroundColor(AndroidColor.TRANSPARENT)
-                }
-                val textureView = TextureView(ctx).apply {
-                    isOpaque = false
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                }
-                container.addView(textureView)
-
-                fun startEyeBackdrop(surfaceTexture: SurfaceTexture, w: Int, h: Int, useUriFallback: Boolean) {
-                    if (disposedRef[0]) return
-                    releaseVideo()
-                    val surface = Surface(surfaceTexture)
-                    surfaceRef[0] = surface
-
-                    runCatching {
-                        val mp = MediaPlayer().apply {
-                            setAudioAttributes(
-                                AudioAttributes.Builder()
-                                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                                    .build()
-                            )
-                            if (!useUriFallback) {
-                                val afd = ctx.resources.openRawResourceFd(R.raw.nexus_eye_intro)
-                                if (afd != null) {
-                                    afd.use { fd ->
-                                        setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-                                    }
-                                } else {
-                                    setDataSource(ctx, videoUri)
-                                }
-                            } else {
-                                setDataSource(ctx, videoUri)
-                            }
-                            setSurface(surface)
-                            isLooping = true
-                            setVolume(0f, 0f)
-                            setOnVideoSizeChangedListener { _, vw, vh ->
-                                textureView.post {
-                                    val tw = if (textureView.width > 0) textureView.width else w
-                                    val th = if (textureView.height > 0) textureView.height else h
-                                    applyCenterCropTransform(textureView, tw, th, vw, vh)
-                                }
-                            }
-                            setOnPreparedListener { player ->
-                                preparedRef[0] = true
-                                if (!disposedRef[0]) {
-                                    textureView.post {
-                                        val tw = if (textureView.width > 0) textureView.width else w
-                                        val th = if (textureView.height > 0) textureView.height else h
-                                        applyCenterCropTransform(textureView, tw, th, player.videoWidth, player.videoHeight)
-                                    }
-                                    player.setVolume(0f, 0f)
-                                    if (foregroundRef[0]) {
-                                        runCatching { player.start() }
-                                    }
-                                }
-                            }
-                            setOnErrorListener { _, what, extra ->
-                                Log.w("NexusFullscreenMsg", "Eye video error what=$what extra=$extra fallback=$useUriFallback")
-                                preparedRef[0] = false
-                                if (!useUriFallback && !disposedRef[0]) {
-                                    textureView.post {
-                                        textureView.surfaceTexture?.let { st ->
-                                            startEyeBackdrop(st, textureView.width, textureView.height, useUriFallback = true)
-                                        }
-                                    }
-                                }
-                                true
-                            }
-                            prepareAsync()
-                        }
-                        mediaPlayerRef[0] = mp
-                    }.onFailure { err ->
-                        Log.w("NexusFullscreenMsg", "Eye video failed (fallback=$useUriFallback)", err)
-                    }
-                }
-
-                textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                        startEyeBackdrop(surface, width, height, useUriFallback = false)
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                        val mp = mediaPlayerRef[0] ?: return
-                        runCatching {
-                            applyCenterCropTransform(textureView, width, height, mp.videoWidth, mp.videoHeight)
-                        }
-                    }
-
-                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                        releaseVideo()
-                        return true
-                    }
-
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                }
-
-                container
-            }
+            eyeAlpha = 0.78f,
+            intensity = 1.18f,
+            showClawSlashes = true,
+            showBloodDrips = true
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x44000000), Color(0x96050206), Color(0xC8000000))
-                    )
-                )
-        )
-
-        // 2) Randomized moving & pulsing "ERROR 999" text overlay (including GIANT banners)
+        // 2) Randomized moving & pulsing "ERROR 999" text overlay (including GIANT banners with chromatic shadow)
         Box(modifier = Modifier.fillMaxSize()) {
             errorItems.forEach { item ->
                 val angle = driftPhase * (2f * PI.toFloat()) * item.speedCycles + item.phaseRad
@@ -770,6 +520,28 @@ private fun FullScreenMessageView(
                 val offsetY = (item.yFraction + cos(angle * 0.85f) * item.ampYFraction) * containerH
                 val flicker = 0.5f + 0.5f * sin(angle * (if (item.isGiant) 1.8f else 2.5f))
                 val alphaNow = item.minAlpha + (item.maxAlpha - item.minAlpha) * flicker
+                val rot = item.baseRotation + sin(angle) * (if (item.isGiant) 2.8f else 4.2f)
+                val sc = 0.94f + (if (item.isGiant) 0.11f else 0.12f) * flicker
+
+                if (item.isGiant) {
+                    Text(
+                        text = item.text,
+                        fontSize = item.fontSizeSp.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 4.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = Color(0xFFFFD6D6).copy(alpha = alphaNow * 0.35f),
+                        modifier = Modifier
+                            .offset { IntOffset((offsetX + 5f).roundToInt(), (offsetY + 4f).roundToInt()) }
+                            .graphicsLayer {
+                                rotationZ = rot
+                                scaleX = sc
+                                scaleY = sc
+                            }
+                    )
+                }
 
                 Text(
                     text = item.text,
@@ -783,15 +555,15 @@ private fun FullScreenMessageView(
                     modifier = Modifier
                         .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                         .graphicsLayer {
-                            rotationZ = item.baseRotation + sin(angle) * (if (item.isGiant) 2.5f else 4f)
-                            scaleX = 0.94f + (if (item.isGiant) 0.10f else 0.12f) * flicker
-                            scaleY = 0.94f + (if (item.isGiant) 0.10f else 0.12f) * flicker
+                            rotationZ = rot
+                            scaleX = sc
+                            scaleY = sc
                         }
                 )
             }
         }
 
-        // 3) Foreground UI: Header badge + Main readable card + Bottom countdown pill
+        // 3) Foreground UI: Header badge + Main fierce card + Bottom countdown pill
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -809,27 +581,27 @@ private fun FullScreenMessageView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xAA0A0D18))
-                        .border(1.dp, Color(0x88EF4444), RoundedCornerShape(999.dp))
+                        .background(Color(0xCC120205))
+                        .border(1.2.dp, Color(0xBBFF1736), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFFFF6B7A), modifier = Modifier.size(16.dp))
                     Text(
                         text = "Dari: $sentBy",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        color = Color(0xFFFDECEC)
                     )
                 }
                 TextButton(
                     onClick = { showPinDialog = true },
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x880A0D18))
+                        .background(Color(0xAA120205))
                 ) {
-                    Icon(Icons.Rounded.Key, contentDescription = null, tint = Color(0xDDFFFFFF), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.Key, contentDescription = null, tint = Color(0xCCCFA5AC), modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("PIN", fontSize = 11.5.sp, color = Color(0xEEFFFFFF))
+                    Text("PIN", fontSize = 11.5.sp, color = Color(0xDDCFA5AC))
                 }
             }
 
@@ -844,44 +616,60 @@ private fun FullScreenMessageView(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(78.dp)
+                        .size(82.dp)
                         .alpha(pulse)
                         .clip(CircleShape)
-                        .background(Color(0xAA450A0A))
-                        .border(2.dp, Color(0xFFF87171), CircleShape),
+                        .background(Color(0xCC3B040B))
+                        .border(2.2.dp, Color(0xFFFF1736), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Campaign,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(42.dp)
+                        tint = Color(0xFFFDECEC),
+                        modifier = Modifier.size(44.dp)
                     )
                 }
 
-                Text(
-                    text = title,
-                    fontSize = 27.sp,
-                    lineHeight = 33.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
+                // Fierce chromatic horror glitch title
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = title.uppercase(Locale.US),
+                        fontSize = 28.sp,
+                        lineHeight = 33.sp,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
+                        letterSpacing = 1.2.sp,
+                        color = Color(0xFFFF002B).copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.offset(x = 3.dp, y = 2.dp)
+                    )
+                    Text(
+                        text = title.uppercase(Locale.US),
+                        fontSize = 28.sp,
+                        lineHeight = 33.sp,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
+                        letterSpacing = 1.2.sp,
+                        color = Color(0xFFFDECEC),
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xD4090D18))
-                        .border(1.4.dp, Color(0xAAEF4444), RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xDC0D0104))
+                        .border(1.8.dp, Color(0xCCFF1736), RoundedCornerShape(22.dp))
                         .padding(horizontal = 22.dp, vertical = 24.dp)
                 ) {
                     Text(
                         text = body,
                         fontSize = 20.sp,
                         lineHeight = 29.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFFF8FAFC),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFDECEC),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -893,15 +681,15 @@ private fun FullScreenMessageView(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xB8090D18))
-                    .border(1.dp, Color(0x77EF4444), RoundedCornerShape(999.dp))
+                    .background(Color(0xCC120205))
+                    .border(1.2.dp, Color(0xAAFF1736), RoundedCornerShape(999.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Color(0xFFFF6B7A), modifier = Modifier.size(16.dp))
                     val timerText = if (remainingSec >= 0L) {
                         val hrs = remainingSec / 3600L
                         val mins = (remainingSec % 3600L) / 60L
@@ -918,7 +706,7 @@ private fun FullScreenMessageView(
                         text = timerText,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        color = Color(0xFFFDECEC)
                     )
                 }
             }
@@ -931,16 +719,16 @@ private fun FullScreenMessageView(
                 showPinDialog = false
                 pinError = null
             },
-            containerColor = Color(0xFF101322),
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFE2E8F0),
+            containerColor = Color(0xFF140307),
+            titleContentColor = Color(0xFFFDECEC),
+            textContentColor = Color(0xFFF6D9DD),
             title = { Text("Tutup Pesan (PIN Darurat)", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Masukkan PIN Darurat Pemilik (6–8 digit) untuk menutup pesan ini secara lokal.",
                         fontSize = 12.sp,
-                        color = Color(0xFFCBD5E1)
+                        color = Color(0xFFCFA5AC)
                     )
                     OutlinedTextField(
                         value = pinInput,
@@ -950,14 +738,14 @@ private fun FullScreenMessageView(
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFFF87171),
-                            unfocusedBorderColor = Color(0x55FFFFFF),
+                            focusedBorderColor = Color(0xFFFF1736),
+                            unfocusedBorderColor = Color(0xFF8A1828),
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White
                         )
                     )
                     if (pinError != null) {
-                        Text(pinError!!, fontSize = 11.5.sp, color = Color(0xFFFCA5A5))
+                        Text(pinError!!, fontSize = 11.5.sp, color = Color(0xFFFF8FA3))
                     }
                 }
             },
@@ -980,7 +768,7 @@ private fun FullScreenMessageView(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF1736), contentColor = Color.White)
                 ) {
                     Text("Tutup")
                 }

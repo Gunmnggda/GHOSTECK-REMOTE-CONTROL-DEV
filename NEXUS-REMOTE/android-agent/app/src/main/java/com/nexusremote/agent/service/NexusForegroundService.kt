@@ -599,7 +599,7 @@ class NexusForegroundService : Service() {
                     val lockId = clObj.optString("id")
                     val cSalt = clObj.optString("pbkdf2Salt")
                     val cHash = clObj.optString("pbkdf2Hash")
-                    val cPinLength = clObj.optInt("pinLength", 4).coerceIn(4, 8)
+                    val cPinLength = clObj.optInt("pinLength", 6).coerceIn(4, 8)
                     if (pendingCustom != null && (pendingCustom.first.isBlank() || pendingCustom.first == lockId)) {
                         // Already unlocked locally while offline; notify server instead of re-locking
                         flushOfflineEvents()
@@ -743,7 +743,7 @@ class NexusForegroundService : Service() {
                         val cTitle = msg.optString("title", "Perangkat Terkunci")
                         val cMsg = msg.optString("message", "Masukkan PIN untuk melanjutkan.")
                         val cBy = msg.optString("lockedBy", "Pengendali NEXUS")
-                        val cPinLength = msg.optInt("pinLength", 4).coerceIn(4, 8)
+                        val cPinLength = msg.optInt("pinLength", 6).coerceIn(4, 8)
                         val cSalt = msg.optString("pbkdf2Salt")
                         val cHash = msg.optString("pbkdf2Hash")
                         if (cSalt.isBlank() || cHash.isBlank()) {

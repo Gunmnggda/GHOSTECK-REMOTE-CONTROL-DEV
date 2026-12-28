@@ -1057,7 +1057,7 @@ function sanitizeDeviceForClient(device: StoredDevice) {
           message: device.customLock.message,
           startedAt: device.customLock.startedAt,
           lockedBy: device.customLock.lockedBy,
-          pinLength: device.customLock.pinLength || 4,
+          pinLength: device.customLock.pinLength || 6,
         }
       : null,
     usageDays: Array.isArray(device.usageDays) ? device.usageDays.slice(-7) : [],
@@ -3979,11 +3979,11 @@ async function startServer(): Promise<void> {
       return;
     }
     const rawPassword = String(req.body?.password ?? '').trim();
-    if (!/^\d{4,8}$/.test(rawPassword)) {
-      res.status(400).json({ error: 'PIN custom harus berupa angka 4 hingga 8 digit (contoh: 1234)' });
+    if (!/^\d{6}$/.test(rawPassword)) {
+      res.status(400).json({ error: 'PIN custom harus berupa tepat 6 digit angka (0–9, contoh: 012345)' });
       return;
     }
-    const pinLength = rawPassword.length;
+    const pinLength = 6;
     const title = String(req.body?.title || 'Perangkat Terkunci').trim().slice(0, 80) || 'Perangkat Terkunci';
     const message = String(
       req.body?.message || 'Masukkan PIN untuk melanjutkan.'
@@ -5351,7 +5351,7 @@ async function startServer(): Promise<void> {
                 message: device.customLock.message,
                 startedAt: device.customLock.startedAt,
                 lockedBy: device.customLock.lockedBy,
-                pinLength: device.customLock.pinLength || 4,
+                pinLength: device.customLock.pinLength || 6,
                 pbkdf2Salt: device.customLock.pbkdf2Salt,
                 pbkdf2Hash: device.customLock.pbkdf2Hash,
               }

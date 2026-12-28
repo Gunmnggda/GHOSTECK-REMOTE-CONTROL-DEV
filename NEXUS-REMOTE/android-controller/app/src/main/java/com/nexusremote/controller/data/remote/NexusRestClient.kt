@@ -722,7 +722,7 @@ class NexusRestClient(rawBaseUrl: String) {
                 id = clObj.optString("id"),
                 title = clObj.optString("title", "Perangkat Terkunci"),
                 message = clObj.optString("message", ""),
-                pinLength = clObj.optInt("pinLength", 4).coerceIn(4, 8),
+                pinLength = clObj.optInt("pinLength", 6).coerceIn(4, 8),
                 startedAt = clObj.optString("startedAt").takeIf { it.isNotBlank() && it != "null" },
                 lockedBy = clObj.optString("lockedBy", "Pengendali")
             )

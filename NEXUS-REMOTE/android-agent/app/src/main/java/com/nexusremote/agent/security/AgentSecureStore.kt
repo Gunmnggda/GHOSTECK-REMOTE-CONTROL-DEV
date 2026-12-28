@@ -493,7 +493,7 @@ class AgentSecureStore(context: Context) {
         prefs.getString("custom_lock_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
 
     fun getCustomLockPinLength(): Int =
-        prefs.getInt("custom_lock_pin_length", 4).coerceIn(4, 8)
+        prefs.getInt("custom_lock_pin_length", 6).coerceIn(4, 8)
 
     fun verifyCustomLockPassword(password: String): PinCheckResult {
         val saltB64 = prefs.getString("custom_lock_salt_b64", null)
