@@ -3,7 +3,7 @@ export interface ReadyWispbyteZip {
   blob: Blob;
   filename: string;
   sizeKb: number;
-  mode: string;
+  mode: 'full' | 'delta';
   included: string;
 }
 
@@ -11,55 +11,43 @@ export type WispbyteDownloadResult =
   | { ok: true; zip: ReadyWispbyteZip }
   | { ok: false; noChanges?: boolean; error: string };
 
-export async function prepareServerWispbyteCache(token: string, full = false): Promise<void> {
+export async function prepareServerWispbyteCache(
+  token: string,
+  mode: 'both' | 'full' | 'delta' = 'both'
+): Promise<boolean> {
   try {
-    await fetch(full ? '/api/project/prepare-wispbyte-zip?full=1' : '/api/project/prepare-wispbyte-zip', {
+    const query = mode === 'both' ? '?both=1' : mode === 'full' ? '?full=1' : '';
+    const res = await fetch(`/api/project/prepare-wispbyte-zip${query}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       credentials: 'same-origin',
     });
+    return res.ok;
   } catch {
-    // ignore background warmup errors
+    return false;
   }
-}
-
-export async function issueWispbyteDownloadTicket(token: string): Promise<string | null> {
-  try {
-    const res = await fetch('/api/project/wispbyte-ticket', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      credentials: 'same-origin',
-    });
-    if (!res.ok) return null;
-    const data = (await res.json().catch(() => ({}))) as { dlToken?: string };
-    return typeof data.dlToken === 'string' && data.dlToken.length > 0 ? data.dlToken : null;
-  } catch {
-    return null;
-  }
-}
-
-export function buildDirectWispbyteUrl(dlToken: string, full: boolean): string {
-  const mode = full ? '1' : '0';
-  return `/api/project/download-wispbyte-zip?full=${mode}&allowFullFallback=1&dlToken=${encodeURIComponent(dlToken)}`;
 }
 
 export function triggerBlobSaveAnchor(blobUrl: string, filename: string): void {
   const a = document.createElement('a');
   a.href = blobUrl;
   a.download = filename;
-  a.rel = 'noopener';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
-  a.remove();
+  window.setTimeout(() => {
+    a.remove();
+  }, 1500);
 }
 
-export async function fetchVerifiedWispbyteZip(
+async function fetchVerifiedWispbyteInternal(
   token: string,
-  full = false
+  full: boolean,
+  autoSave: boolean
 ): Promise<WispbyteDownloadResult> {
   const endpoint = full
-    ? '/api/project/download-wispbyte-zip?full=1'
-    : '/api/project/download-wispbyte-zip';
+    ? '/api/project/download-wispbyte-zip?full=1&allowFullFallback=1'
+    : '/api/project/download-wispbyte-zip?full=0&allowFullFallback=1';
 
   const res = await fetch(endpoint, {
     headers: { Authorization: `Bearer ${token}` },
@@ -104,14 +92,17 @@ export async function fetchVerifiedWispbyteZip(
   const nameMatch = /filename="([^"]+)"/i.exec(disposition);
   const rawName = nameMatch?.[1] || (full ? 'nexus-wispbyte-deploy.zip' : 'nexus-wispbyte-update-delta.zip');
   const filename = rawName.toLowerCase().endsWith('.zip') ? rawName : `${rawName}.zip`;
-  const mode = res.headers.get('X-Nexus-Wispbyte-Mode') || (full ? 'full' : 'delta');
+  const modeHeader = res.headers.get('X-Nexus-Wispbyte-Mode');
+  const mode: 'full' | 'delta' = modeHeader === 'delta' ? 'delta' : full ? 'full' : 'delta';
   const included = res.headers.get('X-Nexus-Wispbyte-Included') || '';
 
   const blob = new Blob([bytes], { type: 'application/zip' });
   const blobUrl = URL.createObjectURL(blob);
   const sizeKb = Math.max(1, Math.round(bytes.length / 1024));
 
-  triggerBlobSaveAnchor(blobUrl, filename);
+  if (autoSave) {
+    triggerBlobSaveAnchor(blobUrl, filename);
+  }
 
   return {
     ok: true,
@@ -124,6 +115,20 @@ export async function fetchVerifiedWispbyteZip(
       included,
     },
   };
+}
+
+export async function preloadWispbyteZip(
+  token: string,
+  full = false
+): Promise<WispbyteDownloadResult> {
+  return fetchVerifiedWispbyteInternal(token, full, false);
+}
+
+export async function fetchVerifiedWispbyteZip(
+  token: string,
+  full = false
+): Promise<WispbyteDownloadResult> {
+  return fetchVerifiedWispbyteInternal(token, full, true);
 }
 
 export function canShareWispbyteFile(zip: ReadyWispbyteZip): boolean {

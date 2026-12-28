@@ -4476,11 +4476,14 @@ async function startServer(): Promise<void> {
     exportedAt: string;
   }
 
-  let wispbyteZipCache: CachedWispbyteZip | null = null;
-  let wispbyteBuildInFlight: Promise<
-    | { ok: true; data: CachedWispbyteZip }
-    | { ok: false; status: number; error: string; needsUpdate?: boolean }
-  > | null = null;
+  const wispbyteZipCache = new Map<string, CachedWispbyteZip>();
+  const wispbyteBuildInFlight = new Map<
+    string,
+    Promise<
+      | { ok: true; data: CachedWispbyteZip }
+      | { ok: false; status: number; error: string; needsUpdate?: boolean }
+    >
+  >();
 
   async function buildWispbyteZipPackage(
     forceFull: boolean,
@@ -4535,22 +4538,21 @@ async function startServer(): Promise<void> {
     }
 
     const cacheKey = `${snapshot.filesHash}:${isDelta ? `delta:${lastExport?.filesHash ?? ''}` : 'full'}`;
-    if (wispbyteZipCache && wispbyteZipCache.cacheKey === cacheKey) {
-      return { ok: true, data: wispbyteZipCache };
+    const cachedZip = wispbyteZipCache.get(cacheKey);
+    if (cachedZip) {
+      return { ok: true, data: cachedZip };
     }
 
-    if (wispbyteBuildInFlight) {
-      const pending = await wispbyteBuildInFlight;
-      if (pending.ok && pending.data.cacheKey === cacheKey) {
-        return pending;
-      }
+    const pendingBuild = wispbyteBuildInFlight.get(cacheKey);
+    if (pendingBuild) {
+      return await pendingBuild;
     }
 
     const runBuild = async (): Promise<
       | { ok: true; data: CachedWispbyteZip }
       | { ok: false; status: number; error: string; needsUpdate?: boolean }
     > => {
-      const wispbyteDistDir = path.resolve(ROOT_DIR, '.wispbyte-dist');
+      const wispbyteDistDir = path.resolve(ROOT_DIR, `.wispbyte-dist-${isDelta ? 'delta' : 'full'}`);
       try {
         const zip = new JSZip();
         const includedFiles: string[] = [];
@@ -4702,7 +4704,7 @@ async function startServer(): Promise<void> {
           nextDistAssetHashes,
           exportedAt,
         };
-        wispbyteZipCache = data;
+        wispbyteZipCache.set(cacheKey, data);
         return { ok: true, data };
       } catch (err) {
         return {
@@ -4718,12 +4720,12 @@ async function startServer(): Promise<void> {
     };
 
     const currentPromise = runBuild();
-    wispbyteBuildInFlight = currentPromise;
+    wispbyteBuildInFlight.set(cacheKey, currentPromise);
     try {
       return await currentPromise;
     } finally {
-      if (wispbyteBuildInFlight === currentPromise) {
-        wispbyteBuildInFlight = null;
+      if (wispbyteBuildInFlight.get(cacheKey) === currentPromise) {
+        wispbyteBuildInFlight.delete(cacheKey);
       }
     }
   }
@@ -4732,6 +4734,25 @@ async function startServer(): Promise<void> {
     const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
     if (!session || (session.userRole && session.userRole !== 'admin')) {
       res.status(403).json({ error: 'Hanya Admin yang dapat menyiapkan paket Wispbyte' });
+      return;
+    }
+    const prepareBoth = req.query.both === '1' || req.body?.both === true;
+    if (prepareBoth) {
+      const fullRes = await buildWispbyteZipPackage(true, true);
+      if (store.lastWispbyteExport) {
+        await buildWispbyteZipPackage(false, true);
+      }
+      if (!fullRes.ok) {
+        res.status(fullRes.status).json({ error: fullRes.error });
+        return;
+      }
+      res.json({
+        ok: true,
+        filename: fullRes.data.filename,
+        mode: fullRes.data.mode,
+        sizeBytes: fullRes.data.buffer.length,
+        includedFiles: fullRes.data.includedFiles,
+      });
       return;
     }
     const forceFull = req.query.full === '1' || req.query.full === 'true' || req.body?.full === true;

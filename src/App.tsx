@@ -38,10 +38,9 @@ import type {
   UserAccountInfo,
 } from './types/nexus';
 import {
-  buildDirectWispbyteUrl,
   canShareWispbyteFile,
   fetchVerifiedWispbyteZip,
-  issueWispbyteDownloadTicket,
+  preloadWispbyteZip,
   prepareServerWispbyteCache,
   shareWispbyteZip,
   type ReadyWispbyteZip,
@@ -67,8 +66,9 @@ function AppShell() {
   const [backendUpdate, setBackendUpdate] = useState<BackendUpdateStatus | null>(null);
   const [downloadingWispbyte, setDownloadingWispbyte] = useState(false);
   const [readyWispbyteZip, setReadyWispbyteZip] = useState<ReadyWispbyteZip | null>(null);
+  const [preloadedFullZip, setPreloadedFullZip] = useState<ReadyWispbyteZip | null>(null);
+  const [preloadedDeltaZip, setPreloadedDeltaZip] = useState<ReadyWispbyteZip | null>(null);
   const [wispbyteError, setWispbyteError] = useState<string | null>(null);
-  const [wispbyteDlToken, setWispbyteDlToken] = useState<string | null>(null);
   const [wsOnline, setWsOnline] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -90,76 +90,98 @@ function AppShell() {
 
   useEffect(() => {
     return () => {
-      if (readyWispbyteZip?.blobUrl) {
-        URL.revokeObjectURL(readyWispbyteZip.blobUrl);
-      }
+      if (readyWispbyteZip?.blobUrl) URL.revokeObjectURL(readyWispbyteZip.blobUrl);
     };
   }, [readyWispbyteZip]);
 
-  const fetchBackendUpdateStatus = useCallback(async (authToken: string, force = false) => {
-    try {
-      const res = await fetch(`/api/admin/backend-update-status${force ? '?refresh=1' : ''}`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as BackendUpdateStatus;
-      setBackendUpdate(data);
-      if (data.mode === 'workspace') {
-        if (data.needsUpdate && warmedCacheHashRef.current !== data.currentHash) {
-          warmedCacheHashRef.current = data.currentHash;
-          void prepareServerWispbyteCache(authToken, !data.lastExportedAt);
-        }
-        void issueWispbyteDownloadTicket(authToken).then((ticket) => {
-          if (ticket) setWispbyteDlToken(ticket);
-        });
-      }
-    } catch {
-      // ignore update status error
-    }
-  }, []);
+  useEffect(() => {
+    return () => {
+      if (preloadedFullZip?.blobUrl) URL.revokeObjectURL(preloadedFullZip.blobUrl);
+    };
+  }, [preloadedFullZip]);
 
-  const fetchAllData = useCallback(async (authToken: string) => {
-    const headers = { Authorization: `Bearer ${authToken}` };
-    try {
-      const [devRes, logRes, sessRes, usersRes, updateRes] = await Promise.all([
-        fetch('/api/devices', { headers }),
-        fetch('/api/audit-logs', { headers }),
-        fetch('/api/sessions', { headers }),
-        fetch('/api/users', { headers }),
-        fetch('/api/admin/backend-update-status', { headers }),
+  useEffect(() => {
+    return () => {
+      if (preloadedDeltaZip?.blobUrl) URL.revokeObjectURL(preloadedDeltaZip.blobUrl);
+    };
+  }, [preloadedDeltaZip]);
+
+  const warmAndPreloadWispbyteZips = useCallback(
+    async (authToken: string, updateInfo: BackendUpdateStatus) => {
+      if (updateInfo.mode !== 'workspace' || !updateInfo.needsUpdate) return;
+      if (warmedCacheHashRef.current === updateInfo.currentHash) return;
+      warmedCacheHashRef.current = updateInfo.currentHash;
+      await prepareServerWispbyteCache(authToken, 'both');
+      const [fullRes, deltaRes] = await Promise.all([
+        preloadWispbyteZip(authToken, true),
+        updateInfo.lastExportedAt ? preloadWispbyteZip(authToken, false) : Promise.resolve(null),
       ]);
-      if (devRes.status === 401) {
-        setToken(null);
-        return;
+      if (fullRes.ok) {
+        setPreloadedFullZip(fullRes.zip);
       }
-      const [devData, logData, sessData, usersData, updateData] = await Promise.all([
-        devRes.json(),
-        logRes.json(),
-        sessRes.json(),
-        usersRes.json(),
-        updateRes.ok ? updateRes.json() : Promise.resolve(null),
-      ]);
-      if (Array.isArray(devData.devices)) setDevices(devData.devices);
-      if (Array.isArray(logData.logs)) setAuditLogs(logData.logs);
-      if (Array.isArray(sessData.sessions)) setSessions(sessData.sessions);
-      if (Array.isArray(usersData.users)) setUsers(usersData.users);
-      if (updateData && typeof updateData.needsUpdate === 'boolean') {
-        const parsedUpdate = updateData as BackendUpdateStatus;
-        setBackendUpdate(parsedUpdate);
-        if (parsedUpdate.mode === 'workspace') {
-          if (parsedUpdate.needsUpdate && warmedCacheHashRef.current !== parsedUpdate.currentHash) {
-            warmedCacheHashRef.current = parsedUpdate.currentHash;
-            void prepareServerWispbyteCache(authToken, !parsedUpdate.lastExportedAt);
-          }
-          void issueWispbyteDownloadTicket(authToken).then((ticket) => {
-            if (ticket) setWispbyteDlToken(ticket);
-          });
+      if (deltaRes && deltaRes.ok) {
+        setPreloadedDeltaZip(deltaRes.zip);
+      } else {
+        setPreloadedDeltaZip(null);
+      }
+    },
+    []
+  );
+
+  const fetchBackendUpdateStatus = useCallback(
+    async (authToken: string, force = false) => {
+      try {
+        const res = await fetch(`/api/admin/backend-update-status${force ? '?refresh=1' : ''}`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as BackendUpdateStatus;
+        setBackendUpdate(data);
+        void warmAndPreloadWispbyteZips(authToken, data);
+      } catch {
+        // ignore update status error
+      }
+    },
+    [warmAndPreloadWispbyteZips]
+  );
+
+  const fetchAllData = useCallback(
+    async (authToken: string) => {
+      const headers = { Authorization: `Bearer ${authToken}` };
+      try {
+        const [devRes, logRes, sessRes, usersRes, updateRes] = await Promise.all([
+          fetch('/api/devices', { headers }),
+          fetch('/api/audit-logs', { headers }),
+          fetch('/api/sessions', { headers }),
+          fetch('/api/users', { headers }),
+          fetch('/api/admin/backend-update-status', { headers }),
+        ]);
+        if (devRes.status === 401) {
+          setToken(null);
+          return;
         }
+        const [devData, logData, sessData, usersData, updateData] = await Promise.all([
+          devRes.json(),
+          logRes.json(),
+          sessRes.json(),
+          usersRes.json(),
+          updateRes.ok ? updateRes.json() : Promise.resolve(null),
+        ]);
+        if (Array.isArray(devData.devices)) setDevices(devData.devices);
+        if (Array.isArray(logData.logs)) setAuditLogs(logData.logs);
+        if (Array.isArray(sessData.sessions)) setSessions(sessData.sessions);
+        if (Array.isArray(usersData.users)) setUsers(usersData.users);
+        if (updateData && typeof updateData.needsUpdate === 'boolean') {
+          const parsedUpdate = updateData as BackendUpdateStatus;
+          setBackendUpdate(parsedUpdate);
+          void warmAndPreloadWispbyteZips(authToken, parsedUpdate);
+        }
+      } catch {
+        // ignore fetch error
       }
-    } catch {
-      // ignore fetch error
-    }
-  }, []);
+    },
+    [warmAndPreloadWispbyteZips]
+  );
 
   useEffect(() => {
     if (!token) return;
@@ -256,8 +278,9 @@ function AppShell() {
     setAuditLogs([]);
     setBackendUpdate(null);
     setReadyWispbyteZip(null);
+    setPreloadedFullZip(null);
+    setPreloadedDeltaZip(null);
     setWispbyteError(null);
-    setWispbyteDlToken(null);
     warmedCacheHashRef.current = null;
     setWsOnline(false);
     checkAuthStatus();
@@ -537,6 +560,28 @@ function AppShell() {
                       {backendUpdate.changedFiles.length > 5 ? ` +${backendUpdate.changedFiles.length - 5} lainnya` : ''}
                     </div>
                   )}
+                  {readyWispbyteZip && (
+                    <div className="text-xs text-emerald-200 pt-1 flex flex-wrap items-center gap-2">
+                      <span>ZIP siap ({readyWispbyteZip.sizeKb} KB):</span>
+                      <a
+                        href={readyWispbyteZip.blobUrl}
+                        download={readyWispbyteZip.filename}
+                        className="px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 font-semibold text-white inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3 h-3 shrink-0" />
+                        <span>Simpan {readyWispbyteZip.filename}</span>
+                      </a>
+                      {canShareWispbyteFile(readyWispbyteZip) && (
+                        <button
+                          type="button"
+                          onClick={() => void shareWispbyteZip(readyWispbyteZip)}
+                          className="px-3 py-1 rounded-full glass-interactive text-white cursor-pointer"
+                        >
+                          Bagikan / Simpan ke File
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {wispbyteError && (
                     <div className="text-xs text-rose-200 pt-1">{wispbyteError}</div>
                   )}
@@ -545,53 +590,65 @@ function AppShell() {
               <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
                 {backendUpdate.mode !== 'wispbyte-runtime' ? (
                   <>
-                    {wispbyteDlToken ? (
-                      <>
-                        <a
-                          href={buildDirectWispbyteUrl(wispbyteDlToken, true)}
-                          download="nexus-wispbyte-deploy.zip"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>Download Lengkap (.zip)</span>
-                        </a>
-                        <a
-                          href={buildDirectWispbyteUrl(wispbyteDlToken, false)}
-                          download="nexus-wispbyte-update-delta.zip"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">Unduh Paket Pembaruan (.zip)</span>
-                        </a>
-                      </>
+                    {preloadedFullZip ? (
+                      <a
+                        href={preloadedFullZip.blobUrl}
+                        download={preloadedFullZip.filename}
+                        onClick={() => setReadyWispbyteZip(preloadedFullZip)}
+                        className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>Download Lengkap ({preloadedFullZip.sizeKb} KB)</span>
+                      </a>
                     ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDownloadWispbyte(true)}
-                          disabled={downloadingWispbyte}
-                          className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                        >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Download Lengkap'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDownloadWispbyte(false)}
-                          disabled={downloadingWispbyte}
-                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">
-                            {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Hanya Paket yang Diperbarui'}
-                          </span>
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDownloadWispbyte(true)}
+                        disabled={downloadingWispbyte}
+                        className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-zinc-100 hover:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>{downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Download Lengkap (.zip)'}</span>
+                      </button>
                     )}
+
+                    {preloadedDeltaZip ? (
+                      <a
+                        href={preloadedDeltaZip.blobUrl}
+                        download={preloadedDeltaZip.filename}
+                        onClick={() => setReadyWispbyteZip(preloadedDeltaZip)}
+                        className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Unduh Pembaruan ({preloadedDeltaZip.sizeKb} KB)</span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickDownloadWispbyte(false)}
+                        disabled={downloadingWispbyte}
+                        className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Unduh Paket Pembaruan (.zip)'}
+                        </span>
+                      </button>
+                    )}
+
+                    {(readyWispbyteZip || preloadedDeltaZip || preloadedFullZip) &&
+                      canShareWispbyteFile((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void shareWispbyteZip((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!)
+                          }
+                          className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-emerald-200 hover:text-white cursor-pointer whitespace-nowrap"
+                        >
+                          Bagikan / Simpan ke File
+                        </button>
+                      )}
+
                     <button
                       type="button"
                       onClick={handleAckBackendUpdate}
