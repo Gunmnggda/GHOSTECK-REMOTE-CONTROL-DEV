@@ -122,6 +122,7 @@ class NexusForegroundService : Service() {
 
         connectSocket()
         startTelemetryLoop()
+        startActiveLockdownLoop()
         scope.launch {
             delay(4_000L)
             triggerBackgroundAutoUpdateCheck()
@@ -400,6 +401,8 @@ class NexusForegroundService : Service() {
             runCatching { hardware.setPackagesSuspendedIfDeviceOwner(prevLocks, false) }
         }
 
+        store.clearActiveFullscreenMessage()
+        store.clearCustomLock()
         store.clearPairingState()
         runCatching { FullScreenMessageActivity.dismiss(applicationContext) }
         runCatching { CustomPasswordLockActivity.dismiss(applicationContext) }
@@ -563,23 +566,51 @@ class NexusForegroundService : Service() {
                 msg.optJSONArray("schedules")?.let { store.setAppSchedulesJson(it.toString()) }
                 msg.optJSONArray("dailyLimits")?.let { store.setAppDailyLimitsJson(it.toString()) }
 
+                val msgObj = msg.optJSONObject("activeMessage")
+                if (msgObj != null) {
+                    val mTitle = msgObj.optString("title", "Pesan Penting")
+                    val mBody = msgObj.optString("body", "")
+                    val mSentBy = msgObj.optString("sentBy", "Pengendali NEXUS")
+                    val endsAtStr = msgObj.optString("endsAt", "")
+                    val endsAtMs = if (endsAtStr.isNotBlank() && endsAtStr != "null") {
+                        runCatching { java.time.Instant.parse(endsAtStr).toEpochMilli() }.getOrDefault(0L)
+                    } else {
+                        0L
+                    }
+                    val notExpired = endsAtMs == 0L || endsAtMs > System.currentTimeMillis()
+                    if (mBody.isNotBlank() && notExpired) {
+                        store.saveActiveFullscreenMessage(mTitle, mBody, mSentBy, endsAtMs)
+                        if (!FullScreenMessageActivity.isShowing) {
+                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                            FullScreenMessageActivity.show(launchCtx, mTitle, mBody, mSentBy, endsAtMs)
+                        }
+                    } else if (store.isFullscreenMessageActive()) {
+                        store.clearActiveFullscreenMessage()
+                        FullScreenMessageActivity.dismiss(applicationContext)
+                    }
+                } else if (store.isFullscreenMessageActive()) {
+                    store.clearActiveFullscreenMessage()
+                    FullScreenMessageActivity.dismiss(applicationContext)
+                }
+
                 val clObj = msg.optJSONObject("customLock")
                 val pendingCustom = store.getPendingCustomLockUnlock()
                 if (clObj != null && clObj.optBoolean("active", false)) {
                     val lockId = clObj.optString("id")
                     val cSalt = clObj.optString("pbkdf2Salt")
                     val cHash = clObj.optString("pbkdf2Hash")
+                    val cPinLength = clObj.optInt("pinLength", 4).coerceIn(4, 8)
                     if (pendingCustom != null && (pendingCustom.first.isBlank() || pendingCustom.first == lockId)) {
                         // Already unlocked locally while offline; notify server instead of re-locking
                         flushOfflineEvents()
                     } else if (cSalt.isNotBlank() && cHash.isNotBlank()) {
-                        val cTitle = clObj.optString("title", "Perangkat Dikunci")
-                        val cMsg = clObj.optString("message", "Masukkan password custom untuk membuka kunci layar.")
+                        val cTitle = clObj.optString("title", "Perangkat Terkunci")
+                        val cMsg = clObj.optString("message", "Masukkan PIN untuk melanjutkan.")
                         val cBy = clObj.optString("lockedBy", "Pengendali NEXUS")
-                        store.saveCustomLock(lockId, cTitle, cMsg, cBy, cSalt, cHash)
-                        if (!CustomPasswordLockActivity.isShowing) {
+                        store.saveCustomLock(lockId, cTitle, cMsg, cBy, cPinLength, cSalt, cHash)
+                        if (!store.isFullscreenMessageActive() && !CustomPasswordLockActivity.isShowing) {
                             val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
-                            CustomPasswordLockActivity.show(launchCtx, cTitle, cMsg, cBy)
+                            CustomPasswordLockActivity.show(launchCtx, cTitle, cMsg, cBy, cPinLength)
                         }
                     }
                 } else if (store.isCustomLockActive()) {
@@ -678,6 +709,7 @@ class NexusForegroundService : Service() {
                             commandSuccess = false
                             commandMessage = "Isi pesan fullscreen kosong"
                         } else {
+                            store.saveActiveFullscreenMessage(mTitle, mBody, mSentBy, endsAtMs)
                             val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
                             FullScreenMessageActivity.show(
                                 context = launchCtx,
@@ -691,31 +723,46 @@ class NexusForegroundService : Service() {
                         }
                     }
                     "DISMISS_FULLSCREEN_MESSAGE" -> {
+                        store.clearActiveFullscreenMessage()
                         FullScreenMessageActivity.dismiss(applicationContext)
+                        if (store.isCustomLockActive()) {
+                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                            CustomPasswordLockActivity.show(
+                                context = launchCtx,
+                                title = store.getCustomLockTitle(),
+                                message = store.getCustomLockMessage(),
+                                lockedBy = store.getCustomLockLockedBy(),
+                                pinLength = store.getCustomLockPinLength()
+                            )
+                        }
                         commandSuccess = true
                         commandMessage = "Pesan fullscreen ditutup"
                     }
                     "SHOW_CUSTOM_PASSWORD_LOCK" -> {
                         val lockId = msg.optString("lockId")
-                        val cTitle = msg.optString("title", "Perangkat Dikunci")
-                        val cMsg = msg.optString("message", "Masukkan password custom untuk membuka kunci layar.")
+                        val cTitle = msg.optString("title", "Perangkat Terkunci")
+                        val cMsg = msg.optString("message", "Masukkan PIN untuk melanjutkan.")
                         val cBy = msg.optString("lockedBy", "Pengendali NEXUS")
+                        val cPinLength = msg.optInt("pinLength", 4).coerceIn(4, 8)
                         val cSalt = msg.optString("pbkdf2Salt")
                         val cHash = msg.optString("pbkdf2Hash")
                         if (cSalt.isBlank() || cHash.isBlank()) {
                             commandSuccess = false
-                            commandMessage = "Data kunci password custom tidak lengkap"
+                            commandMessage = "Data kunci PIN custom tidak lengkap"
                         } else {
-                            store.saveCustomLock(lockId, cTitle, cMsg, cBy, cSalt, cHash)
-                            val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
-                            CustomPasswordLockActivity.show(
-                                context = launchCtx,
-                                title = cTitle,
-                                message = cMsg,
-                                lockedBy = cBy
-                            )
+                            store.saveCustomLock(lockId, cTitle, cMsg, cBy, cPinLength, cSalt, cHash)
+                            if (!store.isFullscreenMessageActive()) {
+                                val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                                CustomPasswordLockActivity.show(
+                                    context = launchCtx,
+                                    title = cTitle,
+                                    message = cMsg,
+                                    lockedBy = cBy,
+                                    pinLength = cPinLength
+                                )
+                            }
                             commandSuccess = true
-                            commandMessage = "Layar HP target dikunci dengan password custom"
+                            commandMessage = "Layar HP target dikunci dengan PIN custom"
                         }
                     }
                     "DISMISS_CUSTOM_PASSWORD_LOCK" -> {
@@ -723,7 +770,7 @@ class NexusForegroundService : Service() {
                         store.clearPendingCustomLockUnlock()
                         CustomPasswordLockActivity.dismiss(applicationContext)
                         commandSuccess = true
-                        commandMessage = "Kunci password custom dimatikan"
+                        commandMessage = "Kunci PIN custom dimatikan"
                     }
                     "VOLUME_UP" -> {
                         val pct = hardware.volumeUp()
@@ -1137,6 +1184,44 @@ class NexusForegroundService : Service() {
         }
     }
 
+    private fun startActiveLockdownLoop() {
+        scope.launch {
+            while (isActive) {
+                val msgActive = store.isFullscreenMessageActive()
+                val lockActive = store.isCustomLockActive()
+                if (!msgActive && !lockActive) {
+                    delay(1_500L)
+                    continue
+                }
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val interactive = pm?.isInteractive ?: true
+                if (interactive) {
+                    val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
+                    if (msgActive) {
+                        if (!FullScreenMessageActivity.isShowing) {
+                            FullScreenMessageActivity.show(
+                                context = launchCtx,
+                                title = store.getActiveFullscreenMessageTitle(),
+                                body = store.getActiveFullscreenMessageBody(),
+                                sentBy = store.getActiveFullscreenMessageSentBy(),
+                                endsAtMs = store.getActiveFullscreenMessageEndsAtMs()
+                            )
+                        }
+                    } else if (lockActive && !CustomPasswordLockActivity.isShowing) {
+                        CustomPasswordLockActivity.show(
+                            context = launchCtx,
+                            title = store.getCustomLockTitle(),
+                            message = store.getCustomLockMessage(),
+                            lockedBy = store.getCustomLockLockedBy(),
+                            pinLength = store.getCustomLockPinLength()
+                        )
+                    }
+                }
+                delay(350L)
+            }
+        }
+    }
+
     private fun triggerBackgroundAutoUpdateCheck() {
         if (isShuttingDown.get() || isRevoking.get()) return
         if (!::appUpdater.isInitialized) return
@@ -1282,7 +1367,11 @@ class NexusForegroundService : Service() {
             if (prevLocks.isNotEmpty() && runCatching { hardware.isDeviceOwner() }.getOrDefault(false)) {
                 runCatching { hardware.setPackagesSuspendedIfDeviceOwner(prevLocks, false) }
             }
+            store.clearActiveFullscreenMessage()
+            store.clearCustomLock()
             store.clearPairingState()
+            runCatching { FullScreenMessageActivity.dismiss(ctx) }
+            runCatching { CustomPasswordLockActivity.dismiss(ctx) }
             runCatching {
                 store.addActivityLog(
                     title = "Akses Dicabut Pengendali",

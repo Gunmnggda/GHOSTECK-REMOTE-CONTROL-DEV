@@ -452,16 +452,19 @@ class AgentSecureStore(context: Context) {
         title: String,
         message: String,
         lockedBy: String,
+        pinLength: Int,
         pbkdf2SaltB64: String,
         pbkdf2HashB64: String
     ) {
         if (pbkdf2SaltB64.isBlank() || pbkdf2HashB64.isBlank()) return
+        val safeLen = pinLength.coerceIn(4, 8)
         prefs.edit()
             .putBoolean("custom_lock_active", true)
             .putString("custom_lock_id", lockId)
             .putString("custom_lock_title", title)
             .putString("custom_lock_message", message)
             .putString("custom_lock_by", lockedBy)
+            .putInt("custom_lock_pin_length", safeLen)
             .putString("custom_lock_salt_b64", pbkdf2SaltB64)
             .putString("custom_lock_hash_b64", pbkdf2HashB64)
             .putInt("custom_lock_failed_attempts", 0)
@@ -479,15 +482,18 @@ class AgentSecureStore(context: Context) {
         prefs.getString("custom_lock_id", "") ?: ""
 
     fun getCustomLockTitle(): String =
-        prefs.getString("custom_lock_title", "Perangkat Dikunci")?.takeIf { it.isNotBlank() } ?: "Perangkat Dikunci"
+        prefs.getString("custom_lock_title", "Perangkat Terkunci")?.takeIf { it.isNotBlank() } ?: "Perangkat Terkunci"
 
     fun getCustomLockMessage(): String =
-        prefs.getString("custom_lock_message", "Masukkan password custom untuk membuka kunci layar.")
+        prefs.getString("custom_lock_message", "Masukkan PIN untuk melanjutkan.")
             ?.takeIf { it.isNotBlank() }
-            ?: "Masukkan password custom untuk membuka kunci layar."
+            ?: "Masukkan PIN untuk melanjutkan."
 
     fun getCustomLockLockedBy(): String =
         prefs.getString("custom_lock_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+
+    fun getCustomLockPinLength(): Int =
+        prefs.getInt("custom_lock_pin_length", 4).coerceIn(4, 8)
 
     fun verifyCustomLockPassword(password: String): PinCheckResult {
         val saltB64 = prefs.getString("custom_lock_salt_b64", null)
@@ -535,10 +541,65 @@ class AgentSecureStore(context: Context) {
             .remove("custom_lock_title")
             .remove("custom_lock_message")
             .remove("custom_lock_by")
+            .remove("custom_lock_pin_length")
             .remove("custom_lock_salt_b64")
             .remove("custom_lock_hash_b64")
             .remove("custom_lock_failed_attempts")
             .remove("custom_lock_lockout_until")
+            .commit()
+    }
+
+    fun saveActiveFullscreenMessage(
+        title: String,
+        body: String,
+        sentBy: String,
+        endsAtMs: Long
+    ) {
+        if (body.isBlank()) return
+        prefs.edit()
+            .putBoolean("fs_msg_active", true)
+            .putString("fs_msg_title", title.ifBlank { "Pesan Penting" })
+            .putString("fs_msg_body", body)
+            .putString("fs_msg_sent_by", sentBy.ifBlank { "Pengendali NEXUS" })
+            .putLong("fs_msg_ends_at_ms", endsAtMs)
+            .commit()
+    }
+
+    fun isFullscreenMessageActive(): Boolean {
+        val active = prefs.getBoolean("fs_msg_active", false)
+        if (!active) return false
+        val body = prefs.getString("fs_msg_body", "").orEmpty()
+        if (body.isBlank()) {
+            clearActiveFullscreenMessage()
+            return false
+        }
+        val endsAt = prefs.getLong("fs_msg_ends_at_ms", 0L)
+        if (endsAt > 0L && System.currentTimeMillis() >= endsAt) {
+            clearActiveFullscreenMessage()
+            return false
+        }
+        return true
+    }
+
+    fun getActiveFullscreenMessageTitle(): String =
+        prefs.getString("fs_msg_title", "Pesan Penting")?.takeIf { it.isNotBlank() } ?: "Pesan Penting"
+
+    fun getActiveFullscreenMessageBody(): String =
+        prefs.getString("fs_msg_body", "").orEmpty()
+
+    fun getActiveFullscreenMessageSentBy(): String =
+        prefs.getString("fs_msg_sent_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+
+    fun getActiveFullscreenMessageEndsAtMs(): Long =
+        prefs.getLong("fs_msg_ends_at_ms", 0L)
+
+    fun clearActiveFullscreenMessage() {
+        prefs.edit()
+            .putBoolean("fs_msg_active", false)
+            .remove("fs_msg_title")
+            .remove("fs_msg_body")
+            .remove("fs_msg_sent_by")
+            .remove("fs_msg_ends_at_ms")
             .commit()
     }
 
@@ -605,10 +666,16 @@ class AgentSecureStore(context: Context) {
             .remove("custom_lock_title")
             .remove("custom_lock_message")
             .remove("custom_lock_by")
+            .remove("custom_lock_pin_length")
             .remove("custom_lock_salt_b64")
             .remove("custom_lock_hash_b64")
             .remove("custom_lock_failed_attempts")
             .remove("custom_lock_lockout_until")
+            .remove("fs_msg_active")
+            .remove("fs_msg_title")
+            .remove("fs_msg_body")
+            .remove("fs_msg_sent_by")
+            .remove("fs_msg_ends_at_ms")
             .remove("pending_custom_unlock_id")
             .remove("pending_custom_unlock_method")
             .remove("live_screen_always_allowed")

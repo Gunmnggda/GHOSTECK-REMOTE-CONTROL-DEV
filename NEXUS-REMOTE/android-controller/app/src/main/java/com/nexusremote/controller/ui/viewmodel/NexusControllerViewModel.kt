@@ -33,6 +33,7 @@ import com.nexusremote.controller.live.ControllerLiveEngine
 import com.nexusremote.controller.ui.theme.GlassSettingsStore
 import com.nexusremote.controller.ui.theme.NexusGlassConfig
 import com.nexusremote.controller.update.AppUpdateInfo
+import com.nexusremote.controller.update.ControllerUpdateDownloadManager
 import com.nexusremote.controller.update.NexusAppUpdater
 import com.nexusremote.controller.update.UpdateInstallBus
 import kotlinx.coroutines.Dispatchers
@@ -158,6 +159,9 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             UpdateInstallBus.events.collect { feedback ->
                 updater.clearPendingInstall()
+                if (feedback.success) {
+                    ControllerUpdateDownloadManager.clearReadyState(app.applicationContext)
+                }
                 _updateState.value = _updateState.value.copy(
                     downloadingProgress = null,
                     needsInstallPermission = false,
@@ -166,6 +170,29 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
                     showOverlay = if (feedback.success) false else (_updateState.value.available != null),
                     statusText = feedback.message
                 )
+            }
+        }
+        viewModelScope.launch {
+            ControllerUpdateDownloadManager.state.collect { bg ->
+                if (bg.info == null && !bg.isDownloading && bg.updateTick == 0L) return@collect
+                if (bg.isDownloading) {
+                    _updateState.value = _updateState.value.copy(
+                        available = bg.info ?: _updateState.value.available,
+                        downloadingProgress = bg.progressPct ?: 0,
+                        needsInstallPermission = false,
+                        statusText = bg.statusText
+                    )
+                } else if (bg.updateTick > 0L) {
+                    _updateState.value = _updateState.value.copy(
+                        available = bg.info ?: _updateState.value.available,
+                        downloadingProgress = null,
+                        readyApk = bg.readyApk ?: _updateState.value.readyApk,
+                        readyApkVersionCode = bg.readyVersionCode ?: _updateState.value.readyApkVersionCode,
+                        needsInstallPermission = bg.needsInstallPermission,
+                        showOverlay = if (bg.needsInstallPermission || bg.errorMessage != null) true else _updateState.value.showOverlay,
+                        statusText = bg.statusText
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -454,31 +481,7 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
             triggerInstall(existing, target)
             return
         }
-        viewModelScope.launch {
-            _updateState.value = _updateState.value.copy(
-                downloadingProgress = 0,
-                needsInstallPermission = false,
-                statusText = "Mengunduh pembaruan v${target.versionName}..."
-            )
-            updater.downloadApk(target.downloadUrl) { pct ->
-                _updateState.value = _updateState.value.copy(
-                    downloadingProgress = pct,
-                    statusText = "Mengunduh pembaruan v${target.versionName} ($pct%)..."
-                )
-            }.onSuccess { file ->
-                _updateState.value = _updateState.value.copy(
-                    downloadingProgress = null,
-                    readyApk = file,
-                    readyApkVersionCode = target.versionCode
-                )
-                triggerInstall(file, target)
-            }.onFailure { err ->
-                _updateState.value = _updateState.value.copy(
-                    downloadingProgress = null,
-                    statusText = err.message ?: "Gagal mengunduh pembaruan."
-                )
-            }
-        }
+        ControllerUpdateDownloadManager.startOrAttach(getApplication(), target)
     }
 
     private fun triggerInstall(file: File, info: AppUpdateInfo) {

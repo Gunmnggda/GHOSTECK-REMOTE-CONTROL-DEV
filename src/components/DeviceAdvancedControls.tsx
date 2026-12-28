@@ -71,11 +71,9 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
   const [durationMinutes, setDurationMinutes] = useState<number>(0);
   const [customMinutesText, setCustomMinutesText] = useState<string>('');
 
-  // Custom password lock form
-  const [lockTitle, setLockTitle] = useState('Perangkat Dikunci');
-  const [lockMessage, setLockMessage] = useState(
-    'Masukkan password custom untuk membuka kunci layar perangkat ini.'
-  );
+  // Custom numeric PIN lock form
+  const [lockTitle, setLockTitle] = useState('Perangkat Terkunci');
+  const [lockMessage, setLockMessage] = useState('Masukkan PIN untuk melanjutkan.');
   const [lockPassword, setLockPassword] = useState('');
   const [showLockPassword, setShowLockPassword] = useState(false);
 
@@ -256,8 +254,8 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
     e.preventDefault();
     if (!activeDevice) return;
     const pwd = lockPassword.trim();
-    if (pwd.length < 4) {
-      setFeedback({ kind: 'err', text: 'Password custom minimal 4 karakter.' });
+    if (!/^\d{4,8}$/.test(pwd)) {
+      setFeedback({ kind: 'err', text: 'PIN custom harus berupa angka 4 hingga 8 digit.' });
       return;
     }
     setBusyAction('LOCK_CUSTOM');
@@ -271,10 +269,8 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
         },
         body: JSON.stringify({
           password: pwd,
-          title: lockTitle.trim() || 'Perangkat Dikunci',
-          message:
-            lockMessage.trim() ||
-            'Masukkan password custom untuk membuka kunci layar perangkat ini.',
+          title: lockTitle.trim() || 'Perangkat Terkunci',
+          message: lockMessage.trim() || 'Masukkan PIN untuk melanjutkan.',
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -547,28 +543,28 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
               </form>
             </div>
 
-            {/* #6 Kunci HP Target dengan Password Custom */}
+            {/* #6 Kunci HP Target dengan PIN Angka Custom */}
             <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/12 space-y-3">
               <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-amber-300" />
+                <Lock className="w-4 h-4 text-emerald-300" />
                 <div>
-                  <div className="text-xs font-semibold text-white">Kunci HP dengan Password Custom</div>
+                  <div className="text-xs font-semibold text-white">Kunci HP dengan PIN Angka Custom</div>
                   <div className="text-[11px] text-zinc-400">
-                    HP target bisa membuka kunci jika tahu passwordnya, atau dimatikan manual dari sini.
+                    Blokir penuh layar HP target dengan keypad angka PIN. Bisa dibuka dengan PIN atau dimatikan dari sini.
                   </div>
                 </div>
               </div>
 
               {activeDevice.customLock?.active && (
-                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 space-y-2">
+                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 space-y-2">
                   <div>
-                    <div className="text-xs font-semibold text-amber-200">
-                      Terkunci: {activeDevice.customLock.title}
+                    <div className="text-xs font-semibold text-emerald-200">
+                      Terkunci: {activeDevice.customLock.title} ({activeDevice.customLock.pinLength || 4} digit PIN)
                     </div>
                     <div className="text-[11px] text-zinc-200 mt-0.5 break-words">
                       {activeDevice.customLock.message}
                     </div>
-                    <div className="text-[10px] text-amber-300/90 mt-1">
+                    <div className="text-[10px] text-emerald-300/90 mt-1">
                       Aktif sejak {new Date(activeDevice.customLock.startedAt).toLocaleString('id-ID')}
                     </div>
                   </div>
@@ -579,7 +575,7 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                     className="w-full px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-xs font-semibold text-zinc-950 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <LockOpen className="w-3.5 h-3.5" />
-                    <span>Matikan Kunci (Buka Sekarang)</span>
+                    <span>Matikan Kunci PIN (Buka Sekarang)</span>
                   </button>
                 </div>
               )}
@@ -590,7 +586,7 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                   value={lockTitle}
                   maxLength={80}
                   onChange={(e) => setLockTitle(e.target.value)}
-                  placeholder="Judul layar kunci"
+                  placeholder="Judul layar kunci (mis. PERANGKAT TERKUNCI)"
                   className="w-full px-3 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
                 />
                 <input
@@ -604,28 +600,30 @@ export const DeviceAdvancedControls: React.FC<DeviceAdvancedControlsProps> = ({
                 <div className="relative">
                   <input
                     type={showLockPassword ? 'text' : 'password'}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
                     value={lockPassword}
-                    maxLength={64}
-                    onChange={(e) => setLockPassword(e.target.value)}
-                    placeholder="Masukkan password custom (min. 4 karakter)"
-                    className="w-full pl-3 pr-9 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400"
+                    maxLength={8}
+                    onChange={(e) => setLockPassword(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="PIN angka custom (4–8 digit, mis. 1234)"
+                    className="w-full pl-3 pr-9 py-2 rounded-xl glass-input text-xs text-white placeholder:text-zinc-400 tracking-widest font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => setShowLockPassword((v) => !v)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
-                    aria-label={showLockPassword ? 'Sembunyikan password' : 'Lihat password'}
+                    aria-label={showLockPassword ? 'Sembunyikan PIN' : 'Lihat PIN'}
                   >
                     {showLockPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
                 </div>
                 <button
                   type="submit"
-                  disabled={!activeDevice.online || lockPassword.trim().length < 4 || busyAction !== null}
-                  className="w-full px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-xs font-semibold text-zinc-950 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  disabled={!activeDevice.online || !/^\d{4,8}$/.test(lockPassword.trim()) || busyAction !== null}
+                  className="w-full px-3 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-xs font-semibold text-zinc-950 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  <span>Aktifkan Kunci Password</span>
+                  <span>Aktifkan Kunci PIN</span>
                 </button>
               </form>
             </div>

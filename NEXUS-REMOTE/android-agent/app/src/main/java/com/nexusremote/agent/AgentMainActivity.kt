@@ -175,8 +175,11 @@ import com.nexusremote.agent.service.NexusForegroundService
 import com.nexusremote.agent.service.NexusKeepAliveReceiver
 import com.nexusremote.agent.service.NexusReconnectJobService
 import com.nexusremote.agent.service.NexusScreenShareService
+import com.nexusremote.agent.ui.CustomPasswordLockActivity
+import com.nexusremote.agent.ui.FullScreenMessageActivity
 import com.nexusremote.agent.ui.LiveScreenConsentActivity
 import com.nexusremote.agent.update.AgentAppUpdater
+import com.nexusremote.agent.update.AgentUpdateDownloadManager
 import com.nexusremote.agent.update.AgentUpdateInfo
 import com.nexusremote.agent.update.AgentUpdateInstallBus
 import kotlinx.coroutines.Dispatchers
@@ -906,6 +909,24 @@ class AgentMainActivity : ComponentActivity() {
         val updater = AgentAppUpdater(applicationContext)
         val httpClient = OkHttpClient()
 
+        if (store.isFullscreenMessageActive()) {
+            FullScreenMessageActivity.show(
+                context = this,
+                title = store.getActiveFullscreenMessageTitle(),
+                body = store.getActiveFullscreenMessageBody(),
+                sentBy = store.getActiveFullscreenMessageSentBy(),
+                endsAtMs = store.getActiveFullscreenMessageEndsAtMs()
+            )
+        } else if (store.isCustomLockActive()) {
+            CustomPasswordLockActivity.show(
+                context = this,
+                title = store.getCustomLockTitle(),
+                message = store.getCustomLockMessage(),
+                lockedBy = store.getCustomLockLockedBy(),
+                pinLength = store.getCustomLockPinLength()
+            )
+        }
+
         fun normalizeServerUrl(input: String): String {
             var cleaned = input.trim().trimEnd('/')
             if (cleaned.isBlank()) return ""
@@ -1111,26 +1132,11 @@ class AgentMainActivity : ComponentActivity() {
                         }
                         return
                     }
-                    scope.launch {
-                        updateDownloadPct = 0
-                        needsInstallPermission = false
-                        updateStatusText = "Mengunduh pembaruan v${info.versionName}..."
-                        updater.downloadApk(info.downloadUrl) { pct ->
-                            updateDownloadPct = pct
-                            updateStatusText = "Mengunduh pembaruan v${info.versionName} ($pct%)..."
-                        }.onSuccess { apk ->
-                            updateDownloadPct = null
-                            readyUpdateApk = apk
-                            readyUpdateVersionCode = info.versionCode
-                            if (autoLaunch) {
-                                triggerInstallApk(apk, info)
-                            }
-                        }.onFailure { err ->
-                            updateDownloadPct = null
-                            updateStatusText = err.message ?: "Gagal mengunduh pembaruan."
-                            showUpdateOverlay = true
-                        }
-                    }
+                    AgentUpdateDownloadManager.startOrAttach(
+                        context = applicationContext,
+                        info = info,
+                        autoInstall = autoLaunch
+                    )
                 }
 
                 fun runUpdateCheck(
@@ -1625,12 +1631,39 @@ class AgentMainActivity : ComponentActivity() {
                             updateStatusText = feedback.message
                             if (feedback.success) {
                                 updater.clearPendingInstall()
+                                AgentUpdateDownloadManager.clearReadyState(applicationContext)
                                 readyUpdateApk = null
                                 readyUpdateVersionCode = null
                                 needsInstallPermission = false
                                 showUpdateOverlay = false
                             } else if (!feedback.cancelled) {
                                 showUpdateOverlay = true
+                            }
+                        }
+                    }
+                    launch {
+                        AgentUpdateDownloadManager.state.collect { bg ->
+                            if (bg.info != null) {
+                                availableUpdate = bg.info
+                            }
+                            if (bg.isDownloading) {
+                                updateDownloadPct = bg.progressPct ?: 0
+                                needsInstallPermission = false
+                                bg.statusText?.let { updateStatusText = it }
+                            } else if (bg.updateTick > 0L) {
+                                updateDownloadPct = null
+                                if (bg.readyApk != null) {
+                                    readyUpdateApk = bg.readyApk
+                                    readyUpdateVersionCode = bg.readyVersionCode
+                                    needsInstallPermission = bg.needsInstallPermission
+                                    if (bg.needsInstallPermission) {
+                                        showUpdateOverlay = true
+                                    }
+                                }
+                                bg.statusText?.let { updateStatusText = it }
+                                if (bg.errorMessage != null) {
+                                    showUpdateOverlay = true
+                                }
                             }
                         }
                     }
@@ -1678,6 +1711,25 @@ class AgentMainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
+                            if (store.isFullscreenMessageActive()) {
+                                FullScreenMessageActivity.show(
+                                    context = this@AgentMainActivity,
+                                    title = store.getActiveFullscreenMessageTitle(),
+                                    body = store.getActiveFullscreenMessageBody(),
+                                    sentBy = store.getActiveFullscreenMessageSentBy(),
+                                    endsAtMs = store.getActiveFullscreenMessageEndsAtMs()
+                                )
+                                return@LifecycleEventObserver
+                            } else if (store.isCustomLockActive()) {
+                                CustomPasswordLockActivity.show(
+                                    context = this@AgentMainActivity,
+                                    title = store.getCustomLockTitle(),
+                                    message = store.getCustomLockMessage(),
+                                    lockedBy = store.getCustomLockLockedBy(),
+                                    pinLength = store.getCustomLockPinLength()
+                                )
+                                return@LifecycleEventObserver
+                            }
                             refreshAgentState()
                             NexusForegroundService.notifyEnforcementStateChanged()
                             resumePendingInstallIfReady()

@@ -203,6 +203,7 @@ interface StoredDevice {
     message: string;
     startedAt: string;
     lockedBy: string;
+    pinLength: number;
     pbkdf2Salt: string;
     pbkdf2Hash: string;
   } | null;
@@ -1056,6 +1057,7 @@ function sanitizeDeviceForClient(device: StoredDevice) {
           message: device.customLock.message,
           startedAt: device.customLock.startedAt,
           lockedBy: device.customLock.lockedBy,
+          pinLength: device.customLock.pinLength || 4,
         }
       : null,
     usageDays: Array.isArray(device.usageDays) ? device.usageDays.slice(-7) : [],
@@ -3977,13 +3979,14 @@ async function startServer(): Promise<void> {
       return;
     }
     const rawPassword = String(req.body?.password ?? '').trim();
-    if (rawPassword.length < 4 || rawPassword.length > 64) {
-      res.status(400).json({ error: 'Password custom harus terdiri dari 4 hingga 64 karakter' });
+    if (!/^\d{4,8}$/.test(rawPassword)) {
+      res.status(400).json({ error: 'PIN custom harus berupa angka 4 hingga 8 digit (contoh: 1234)' });
       return;
     }
-    const title = String(req.body?.title || 'Perangkat Dikunci').trim().slice(0, 80) || 'Perangkat Dikunci';
+    const pinLength = rawPassword.length;
+    const title = String(req.body?.title || 'Perangkat Terkunci').trim().slice(0, 80) || 'Perangkat Terkunci';
     const message = String(
-      req.body?.message || 'Masukkan password custom untuk membuka kunci layar perangkat ini.'
+      req.body?.message || 'Masukkan PIN untuk melanjutkan.'
     ).trim().slice(0, 320);
 
     const { pbkdf2Salt, pbkdf2Hash } = hashPinForAgentPbkdf2(rawPassword);
@@ -3997,6 +4000,7 @@ async function startServer(): Promise<void> {
       message,
       startedAt: nowIso,
       lockedBy: session.label,
+      pinLength,
       pbkdf2Salt,
       pbkdf2Hash,
     };
@@ -4010,6 +4014,7 @@ async function startServer(): Promise<void> {
       title,
       message,
       lockedBy: session.label,
+      pinLength,
       pbkdf2Salt,
       pbkdf2Hash,
       startedAt: nowIso,
@@ -5335,6 +5340,9 @@ async function startServer(): Promise<void> {
           schedules: Array.isArray(device.appSchedules) ? device.appSchedules : [],
           dailyLimits: Array.isArray(device.appDailyLimits) ? device.appDailyLimits : [],
           focusMode: device.focusMode ?? null,
+          activeMessage: device.activeMessage && (!device.activeMessage.endsAt || Date.parse(device.activeMessage.endsAt) > Date.now())
+            ? device.activeMessage
+            : null,
           customLock: device.customLock?.active
             ? {
                 active: true,
@@ -5343,6 +5351,7 @@ async function startServer(): Promise<void> {
                 message: device.customLock.message,
                 startedAt: device.customLock.startedAt,
                 lockedBy: device.customLock.lockedBy,
+                pinLength: device.customLock.pinLength || 4,
                 pbkdf2Salt: device.customLock.pbkdf2Salt,
                 pbkdf2Hash: device.customLock.pbkdf2Hash,
               }

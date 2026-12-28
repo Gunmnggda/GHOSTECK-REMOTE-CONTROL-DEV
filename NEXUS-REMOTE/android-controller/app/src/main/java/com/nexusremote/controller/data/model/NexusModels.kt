@@ -207,8 +207,9 @@ data class DeviceTelemetry(
 data class CustomLockState(
     val active: Boolean = false,
     val id: String = "",
-    val title: String = "Perangkat Dikunci",
+    val title: String = "Perangkat Terkunci",
     val message: String = "",
+    val pinLength: Int = 4,
     val startedAt: String? = null,
     val lockedBy: String = "Pengendali"
 )

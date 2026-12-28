@@ -1,5 +1,6 @@
 package com.nexusremote.agent.ui
 
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,9 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import android.view.Surface
 import android.view.TextureView
@@ -117,7 +121,8 @@ private data class FloatingErrorGlitchItem(
     val minAlpha: Float,
     val maxAlpha: Float,
     val color: Color,
-    val text: String
+    val text: String,
+    val isGiant: Boolean = false
 )
 
 class FullScreenMessageActivity : ComponentActivity() {
@@ -132,6 +137,10 @@ class FullScreenMessageActivity : ComponentActivity() {
         var isShowing: Boolean = false
             private set
 
+        @Volatile
+        var isFinishingIntentionally: Boolean = false
+            private set
+
         fun show(
             context: Context,
             title: String,
@@ -139,11 +148,13 @@ class FullScreenMessageActivity : ComponentActivity() {
             sentBy: String,
             endsAtMs: Long
         ) {
+            isFinishingIntentionally = false
             val intent = Intent(context, FullScreenMessageActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
                 )
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_BODY, body)
@@ -154,11 +165,14 @@ class FullScreenMessageActivity : ComponentActivity() {
         }
 
         fun dismiss(context: Context) {
+            isFinishingIntentionally = true
             val b = Intent(ACTION_DISMISS).setPackage(context.packageName)
             context.sendBroadcast(b)
         }
     }
 
+    private val relaunchHandler = Handler(Looper.getMainLooper())
+    private lateinit var store: AgentSecureStore
     private var titleState = mutableStateOf("Pesan Penting")
     private var bodyState = mutableStateOf("")
     private var sentByState = mutableStateOf("Pengendali NEXUS")
@@ -167,27 +181,34 @@ class FullScreenMessageActivity : ComponentActivity() {
     private val dismissReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_DISMISS) {
-                finishAndRemoveTask()
+                store.clearActiveFullscreenMessage()
+                finishAndHandoffIfCustomLock()
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        isShowing = true
-        applyFullscreenFlags()
+        store = AgentSecureStore(applicationContext)
         readExtras(intent)
+        if (bodyState.value.isBlank() && !store.isFullscreenMessageActive()) {
+            finishAndRemoveTask()
+            return
+        }
+        isShowing = true
+        isFinishingIntentionally = false
+        applyFullscreenFlags()
+        tryStartDeviceOwnerLockTask()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Keep message fullscreen until manually dismissed remotely, timer ends, or Emergency PIN verified.
+                // Keep message fullscreen strictly pinned until timer ends, remote dismiss, or Emergency PIN verified.
             }
         })
 
         val filter = IntentFilter(ACTION_DISMISS)
         ContextCompat.registerReceiver(this, dismissReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        val store = AgentSecureStore(applicationContext)
         setContent {
             FullScreenMessageView(
                 title = titleState.value,
@@ -196,20 +217,66 @@ class FullScreenMessageActivity : ComponentActivity() {
                 endsAtMs = endsAtMsState.longValue,
                 onVerifyEmergencyPin = { pin -> store.verifyEmergencyPinOffline(pin) },
                 onAutoExpire = {
+                    store.clearActiveFullscreenMessage()
                     NexusForegroundService.notifyFullscreenMessageDismissed(applicationContext)
-                    finishAndRemoveTask()
+                    finishAndHandoffIfCustomLock()
                 },
                 onPinDismissed = {
+                    store.clearActiveFullscreenMessage()
                     store.addActivityLog(
                         "Pesan Fullscreen Ditutup",
                         "Ditutup secara lokal menggunakan PIN Darurat Pemilik.",
                         false
                     )
                     NexusForegroundService.notifyFullscreenMessageDismissed(applicationContext)
-                    finishAndRemoveTask()
+                    finishAndHandoffIfCustomLock()
                 }
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!store.isFullscreenMessageActive() && !isFinishingIntentionally) {
+            finishAndHandoffIfCustomLock()
+            return
+        }
+        isShowing = true
+        isFinishingIntentionally = false
+        applyFullscreenFlags()
+        tryStartDeviceOwnerLockTask()
+        relaunchHandler.removeCallbacksAndMessages(null)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        scheduleReassertIfStillActive()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        isShowing = false
+        scheduleReassertIfStillActive()
+    }
+
+    private fun scheduleReassertIfStillActive() {
+        if (isFinishingIntentionally || isFinishing) return
+        if (!store.isFullscreenMessageActive()) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return
+
+        relaunchHandler.removeCallbacksAndMessages(null)
+        relaunchHandler.postDelayed({
+            if (!isFinishingIntentionally && !isFinishing && store.isFullscreenMessageActive()) {
+                show(
+                    context = applicationContext,
+                    title = store.getActiveFullscreenMessageTitle(),
+                    body = store.getActiveFullscreenMessageBody(),
+                    sentBy = store.getActiveFullscreenMessageSentBy(),
+                    endsAtMs = store.getActiveFullscreenMessageEndsAtMs()
+                )
+            }
+        }, 160L)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -220,16 +287,49 @@ class FullScreenMessageActivity : ComponentActivity() {
 
     override fun onDestroy() {
         isShowing = false
+        relaunchHandler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(dismissReceiver) }
         super.onDestroy()
     }
 
     private fun readExtras(intent: Intent?) {
-        if (intent == null) return
-        titleState.value = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Pesan Penting"
-        bodyState.value = intent.getStringExtra(EXTRA_BODY).orEmpty()
-        sentByState.value = intent.getStringExtra(EXTRA_SENT_BY)?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
-        endsAtMsState.longValue = intent.getLongExtra(EXTRA_ENDS_AT_MS, 0L)
+        val extraBody = intent?.getStringExtra(EXTRA_BODY).orEmpty()
+        if (extraBody.isNotBlank()) {
+            titleState.value = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Pesan Penting"
+            bodyState.value = extraBody
+            sentByState.value = intent?.getStringExtra(EXTRA_SENT_BY)?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+            endsAtMsState.longValue = intent?.getLongExtra(EXTRA_ENDS_AT_MS, 0L) ?: 0L
+        } else if (store.isFullscreenMessageActive()) {
+            titleState.value = store.getActiveFullscreenMessageTitle()
+            bodyState.value = store.getActiveFullscreenMessageBody()
+            sentByState.value = store.getActiveFullscreenMessageSentBy()
+            endsAtMsState.longValue = store.getActiveFullscreenMessageEndsAtMs()
+        }
+    }
+
+    private fun tryStartDeviceOwnerLockTask() {
+        runCatching {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            if (dpm != null && dpm.isDeviceOwnerApp(packageName) && dpm.isLockTaskPermitted(packageName)) {
+                startLockTask()
+            }
+        }
+    }
+
+    private fun finishAndHandoffIfCustomLock() {
+        isFinishingIntentionally = true
+        relaunchHandler.removeCallbacksAndMessages(null)
+        runCatching { stopLockTask() }
+        if (store.isCustomLockActive()) {
+            CustomPasswordLockActivity.show(
+                context = applicationContext,
+                title = store.getCustomLockTitle(),
+                message = store.getCustomLockMessage(),
+                lockedBy = store.getCustomLockLockedBy(),
+                pinLength = store.getCustomLockPinLength()
+            )
+        }
+        finishAndRemoveTask()
     }
 
     @Suppress("DEPRECATION")
@@ -393,25 +493,101 @@ private fun FullScreenMessageView(
         label = "error999_drift_phase"
     )
 
-    // 26 seeded-random floating "ERROR 999" text layers drifting behind & around the sides of the main card
+    // Small/medium + GIANT "ERROR 999" text layers drifting randomly behind & around the main card
     val errorItems = remember {
         val rng = Random(9992026)
         val palette = listOf(
-            Color(0xFFFF2442),
+            Color(0xFFFF1E3C),
             Color(0xFFFB7185),
             Color(0xFFFF4D6D),
             Color(0xFFDC2626),
             Color(0xFFF43F5E)
         )
-        List(26) { index ->
-            // Place heavily on top, bottom, and left/right sides AND scattered behind center
+        val giantItems = listOf(
+            FloatingErrorGlitchItem(
+                xFraction = -0.06f,
+                yFraction = 0.08f,
+                ampXFraction = 0.06f,
+                ampYFraction = 0.03f,
+                speedCycles = 1,
+                phaseRad = 0.2f,
+                baseRotation = -9f,
+                fontSizeSp = 64f,
+                minAlpha = 0.28f,
+                maxAlpha = 0.72f,
+                color = Color(0xFFFF1E3C),
+                text = "ERROR 999",
+                isGiant = true
+            ),
+            FloatingErrorGlitchItem(
+                xFraction = -0.04f,
+                yFraction = 0.74f,
+                ampXFraction = 0.07f,
+                ampYFraction = 0.04f,
+                speedCycles = 1,
+                phaseRad = 2.1f,
+                baseRotation = 8f,
+                fontSizeSp = 70f,
+                minAlpha = 0.30f,
+                maxAlpha = 0.78f,
+                color = Color(0xFFEF4444),
+                text = "ERROR 999",
+                isGiant = true
+            ),
+            FloatingErrorGlitchItem(
+                xFraction = -0.10f,
+                yFraction = 0.38f,
+                ampXFraction = 0.10f,
+                ampYFraction = 0.06f,
+                speedCycles = 2,
+                phaseRad = 4.0f,
+                baseRotation = -16f,
+                fontSizeSp = 82f,
+                minAlpha = 0.20f,
+                maxAlpha = 0.56f,
+                color = Color(0xFFDC2626),
+                text = "ERROR 999",
+                isGiant = true
+            ),
+            FloatingErrorGlitchItem(
+                xFraction = 0.02f,
+                yFraction = 0.54f,
+                ampXFraction = 0.08f,
+                ampYFraction = 0.05f,
+                speedCycles = 1,
+                phaseRad = 5.2f,
+                baseRotation = 12f,
+                fontSizeSp = 58f,
+                minAlpha = 0.22f,
+                maxAlpha = 0.62f,
+                color = Color(0xFFFF2E55),
+                text = "ERROR 999",
+                isGiant = true
+            ),
+            FloatingErrorGlitchItem(
+                xFraction = -0.02f,
+                yFraction = 0.22f,
+                ampXFraction = 0.05f,
+                ampYFraction = 0.03f,
+                speedCycles = 2,
+                phaseRad = 1.4f,
+                baseRotation = 5f,
+                fontSizeSp = 52f,
+                minAlpha = 0.24f,
+                maxAlpha = 0.64f,
+                color = Color(0xFFF43F5E),
+                text = "ERROR 999",
+                isGiant = true
+            )
+        )
+        val regularItems = List(26) { index ->
             val zone = index % 5
             val (xFrac, yFrac) = when (zone) {
-                0 -> rng.nextFloat() * 0.88f to (0.04f + rng.nextFloat() * 0.22f) // upper area behind/above card
-                1 -> rng.nextFloat() * 0.88f to (0.72f + rng.nextFloat() * 0.22f) // lower area behind/below card
-                2 -> (-0.04f + rng.nextFloat() * 0.20f) to (0.18f + rng.nextFloat() * 0.62f) // left flank
-                3 -> (0.68f + rng.nextFloat() * 0.24f) to (0.18f + rng.nextFloat() * 0.62f) // right flank
-                else -> (0.12f + rng.nextFloat() * 0.66f) to (0.24f + rng.nextFloat() * 0.50f) // behind main card
+                0 -> rng.nextFloat() * 0.88f to (0.04f + rng.nextFloat() * 0.22f)
+                1 -> rng.nextFloat() * 0.88f to (0.72f + rng.nextFloat() * 0.22f)
+                2 -> (-0.04f + rng.nextFloat() * 0.20f) to (0.18f + rng.nextFloat() * 0.62f)
+                3 -> (0.68f + rng.nextFloat() * 0.24f) to (0.18f + rng.nextFloat() * 0.62f)
+                else -> (0.12f + rng.nextFloat() * 0.66f) to (0.24f + rng.nextFloat() * 0.50f)
             }
             FloatingErrorGlitchItem(
                 xFraction = xFrac,
@@ -421,13 +597,15 @@ private fun FullScreenMessageView(
                 speedCycles = 1 + rng.nextInt(3),
                 phaseRad = rng.nextFloat() * (2f * PI.toFloat()),
                 baseRotation = -14f + rng.nextFloat() * 28f,
-                fontSizeSp = 12f + rng.nextFloat() * 11f,
-                minAlpha = 0.22f + rng.nextFloat() * 0.16f,
-                maxAlpha = 0.62f + rng.nextFloat() * 0.30f,
+                fontSizeSp = 12f + rng.nextFloat() * 14f,
+                minAlpha = 0.24f + rng.nextFloat() * 0.16f,
+                maxAlpha = 0.68f + rng.nextFloat() * 0.28f,
                 color = palette[rng.nextInt(palette.size)],
-                text = if (index % 4 == 0) "!! ERROR 999 !!" else "ERROR 999"
+                text = if (index % 4 == 0) "!! ERROR 999 !!" else "ERROR 999",
+                isGiant = false
             )
         }
+        giantItems + regularItems
     }
 
     BoxWithConstraints(
@@ -438,7 +616,7 @@ private fun FullScreenMessageView(
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // 1) Animated eye backdrop (fallback cyber-eye canvas + looping muted R.raw.nexus_eye_intro video)
+        // 1) Eye backdrop (vector fallback + looping muted R.raw.nexus_eye_intro video)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
@@ -574,24 +752,23 @@ private fun FullScreenMessageView(
             }
         )
 
-        // Subtle dark vignette scrim over eye animation for crisp overlay & message readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0x55000000), Color(0x9C050206), Color(0xCC000000))
+                        colors = listOf(Color(0x44000000), Color(0x96050206), Color(0xC8000000))
                     )
                 )
         )
 
-        // 2) Randomized moving & pulsing "ERROR 999" text overlay behind & around the sides of the main card
+        // 2) Randomized moving & pulsing "ERROR 999" text overlay (including GIANT banners)
         Box(modifier = Modifier.fillMaxSize()) {
             errorItems.forEach { item ->
                 val angle = driftPhase * (2f * PI.toFloat()) * item.speedCycles + item.phaseRad
                 val offsetX = (item.xFraction + sin(angle) * item.ampXFraction) * containerW
                 val offsetY = (item.yFraction + cos(angle * 0.85f) * item.ampYFraction) * containerH
-                val flicker = 0.5f + 0.5f * sin(angle * 2.5f)
+                val flicker = 0.5f + 0.5f * sin(angle * (if (item.isGiant) 1.8f else 2.5f))
                 val alphaNow = item.minAlpha + (item.maxAlpha - item.minAlpha) * flicker
 
                 Text(
@@ -599,14 +776,16 @@ private fun FullScreenMessageView(
                     fontSize = item.fontSizeSp.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 2.sp,
+                    letterSpacing = if (item.isGiant) 4.sp else 2.sp,
+                    maxLines = 1,
+                    softWrap = false,
                     color = item.color.copy(alpha = alphaNow),
                     modifier = Modifier
                         .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                         .graphicsLayer {
-                            rotationZ = item.baseRotation + sin(angle) * 4f
-                            scaleX = 0.94f + 0.12f * flicker
-                            scaleY = 0.94f + 0.12f * flicker
+                            rotationZ = item.baseRotation + sin(angle) * (if (item.isGiant) 2.5f else 4f)
+                            scaleX = 0.94f + (if (item.isGiant) 0.10f else 0.12f) * flicker
+                            scaleY = 0.94f + (if (item.isGiant) 0.10f else 0.12f) * flicker
                         }
                 )
             }
@@ -630,7 +809,7 @@ private fun FullScreenMessageView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x990A0D18))
+                        .background(Color(0xAA0A0D18))
                         .border(1.dp, Color(0x88EF4444), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
@@ -654,7 +833,6 @@ private fun FullScreenMessageView(
                 }
             }
 
-            // Main fullscreen announcement card (centered with subtle horizontal margin so ERROR 999 flashes around edges too)
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -694,7 +872,7 @@ private fun FullScreenMessageView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xCC090D18))
+                        .background(Color(0xD4090D18))
                         .border(1.4.dp, Color(0xAAEF4444), RoundedCornerShape(24.dp))
                         .padding(horizontal = 22.dp, vertical = 24.dp)
                 ) {
@@ -715,7 +893,7 @@ private fun FullScreenMessageView(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xAA090D18))
+                    .background(Color(0xB8090D18))
                     .border(1.dp, Color(0x77EF4444), RoundedCornerShape(999.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {

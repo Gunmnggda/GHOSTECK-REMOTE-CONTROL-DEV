@@ -146,6 +146,7 @@ export interface DeviceTelemetry {
     message: string;
     startedAt: string;
     lockedBy: string;
+    pinLength?: number;
   } | null;
   usageDays?: {
     date: string;

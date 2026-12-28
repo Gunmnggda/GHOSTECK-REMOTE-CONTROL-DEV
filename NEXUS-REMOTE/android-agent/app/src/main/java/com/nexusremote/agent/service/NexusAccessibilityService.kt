@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -19,6 +20,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.nexusremote.agent.hardware.HardwareController
 import com.nexusremote.agent.security.AgentSecureStore
 import com.nexusremote.agent.ui.CustomPasswordLockActivity
+import com.nexusremote.agent.ui.FullScreenMessageActivity
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,7 +35,64 @@ class NexusAccessibilityService : AccessibilityService() {
     private var lastLogPkg: String? = null
     private var lastLogAt: Long = 0L
     private var lastReconnectWakeAt: Long = 0L
-    private var lastCustomLockRelaunchAt: Long = 0L
+    private var lastLockdownRelaunchAt: Long = 0L
+
+    private fun isScreenInteractive(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isInteractive
+    }
+
+    private fun dismissSystemShadeIfPossible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) }
+        }
+    }
+
+    private fun enforceBlockingFeatureIfActive(forceRelaunch: Boolean = false): Boolean {
+        val msgActive = store.isFullscreenMessageActive()
+        val lockActive = store.isCustomLockActive()
+        if (!msgActive && !lockActive) return false
+        if (!isScreenInteractive()) return true
+
+        val nowMs = System.currentTimeMillis()
+        if (msgActive) {
+            if (forceRelaunch || !FullScreenMessageActivity.isShowing) {
+                if (nowMs - lastLockdownRelaunchAt >= 180L) {
+                    lastLockdownRelaunchAt = nowMs
+                    dismissSystemShadeIfPossible()
+                    FullScreenMessageActivity.show(
+                        context = this,
+                        title = store.getActiveFullscreenMessageTitle(),
+                        body = store.getActiveFullscreenMessageBody(),
+                        sentBy = store.getActiveFullscreenMessageSentBy(),
+                        endsAtMs = store.getActiveFullscreenMessageEndsAtMs()
+                    )
+                }
+            }
+            return true
+        }
+
+        if (lockActive) {
+            if (forceRelaunch || !CustomPasswordLockActivity.isShowing) {
+                if (nowMs - lastLockdownRelaunchAt >= 180L) {
+                    lastLockdownRelaunchAt = nowMs
+                    dismissSystemShadeIfPossible()
+                    CustomPasswordLockActivity.show(
+                        context = this,
+                        title = store.getCustomLockTitle(),
+                        message = store.getCustomLockMessage(),
+                        lockedBy = store.getCustomLockLockedBy(),
+                        pinLength = store.getCustomLockPinLength()
+                    )
+                }
+            }
+            return true
+        }
+        return false
+    }
 
     private val watchdogRunnable = object : Runnable {
         override fun run() {
@@ -42,7 +101,8 @@ class NexusAccessibilityService : AccessibilityService() {
                     NexusForegroundService.ensureRunningAndReconnect(applicationContext)
                 }
             }
-            mainHandler.postDelayed(this, 15_000L)
+            val blockingNow = enforceBlockingFeatureIfActive(forceRelaunch = false)
+            mainHandler.postDelayed(this, if (blockingNow) 250L else 15_000L)
         }
     }
 
@@ -52,9 +112,10 @@ class NexusAccessibilityService : AccessibilityService() {
         NexusForegroundService.ensureRunningAndReconnect(applicationContext)
         NexusForegroundService.notifyEnforcementStateChanged()
         mainHandler.removeCallbacks(watchdogRunnable)
-        mainHandler.postDelayed(watchdogRunnable, 10_000L)
+        mainHandler.postDelayed(watchdogRunnable, 500L)
 
         mainHandler.post {
+            if (enforceBlockingFeatureIfActive(forceRelaunch = false)) return@post
             val active = resolveActiveApplicationPackage()
             if (active != null && store.isPackageEffectivelyBlocked(active) && !hardware.isSystemCriticalPackage(active)) {
                 currentForegroundPackage = active
@@ -77,23 +138,32 @@ class NexusAccessibilityService : AccessibilityService() {
         }
         if (
             event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
         ) {
             return
         }
 
         val eventPkg = event.packageName?.toString()
-        if (store.isCustomLockActive() && !CustomPasswordLockActivity.isShowing && eventPkg != packageName) {
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastCustomLockRelaunchAt >= 450L) {
-                lastCustomLockRelaunchAt = nowMs
-                CustomPasswordLockActivity.show(
-                    context = applicationContext,
-                    title = store.getCustomLockTitle(),
-                    message = store.getCustomLockMessage(),
-                    lockedBy = store.getCustomLockLockedBy()
-                )
+        val msgActive = store.isFullscreenMessageActive()
+        val lockActive = store.isCustomLockActive()
+        if (msgActive || lockActive) {
+            val isOurBlockingActivityVisible =
+                (msgActive && FullScreenMessageActivity.isShowing) ||
+                    (!msgActive && lockActive && CustomPasswordLockActivity.isShowing)
+            val escapedToAnotherSurface =
+                eventPkg != null && eventPkg != packageName && event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
+            val shadeOpened = eventPkg == "com.android.systemui" &&
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            if (!isOurBlockingActivityVisible || escapedToAnotherSurface || shadeOpened) {
+                enforceBlockingFeatureIfActive(forceRelaunch = escapedToAnotherSurface || shadeOpened)
+                // Re-arm fast watchdog immediately while blocking is active
+                mainHandler.removeCallbacks(watchdogRunnable)
+                mainHandler.postDelayed(watchdogRunnable, 250L)
             }
+            return
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             return
         }
         val resolvedPkg = resolveActiveApplicationPackage()

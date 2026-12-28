@@ -612,35 +612,35 @@ fun RemoteControlScreen(
 
         if (activePanel == "custom_lock") {
             item {
-                var lockTitle by remember { mutableStateOf("Perangkat Dikunci") }
-                var lockMsg by remember { mutableStateOf("Masukkan password custom untuk membuka kunci layar perangkat ini.") }
+                var lockTitle by remember { mutableStateOf("Perangkat Terkunci") }
+                var lockMsg by remember { mutableStateOf("Masukkan PIN untuk melanjutkan.") }
                 var lockPassword by remember { mutableStateOf("") }
                 var showLockPassword by remember { mutableStateOf(false) }
                 val activeCustomLock = device.customLock
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = NexusColors.TextPrimary,
                     unfocusedTextColor = NexusColors.TextPrimary,
-                    focusedBorderColor = NexusColors.AmberWarn,
+                    focusedBorderColor = NexusColors.EmeraldOk,
                     unfocusedBorderColor = Color(0x38FFFFFF),
-                    focusedLabelColor = NexusColors.AmberWarn,
+                    focusedLabelColor = NexusColors.EmeraldOk,
                     unfocusedLabelColor = NexusColors.TextMuted
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (activeCustomLock != null && activeCustomLock.active) {
-                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.AmberWarn) {
+                        GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.EmeraldOk) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.AmberWarn)
+                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.EmeraldOk)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "HP Target Sedang Dikunci (Password Custom)",
+                                            text = "HP Target Sedang Dikunci (PIN ${activeCustomLock.pinLength} Digit)",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
-                                            color = NexusColors.AmberWarn
+                                            color = NexusColors.EmeraldOk
                                         )
                                         Text(
                                             text = "Aktif sejak ${activeCustomLock.startedAt ?: "-"}",
@@ -653,7 +653,7 @@ fun RemoteControlScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(NexusColors.InnerSurface, RoundedCornerShape(12.dp))
-                                        .border(1.dp, NexusColors.AmberWarn.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                        .border(1.dp, NexusColors.EmeraldOk.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                                         .padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -686,17 +686,17 @@ fun RemoteControlScreen(
                         }
                     }
 
-                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.AmberWarn) {
+                    GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.EmeraldOk) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.AmberWarn)
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = NexusColors.EmeraldOk)
                                 Column {
-                                    Text("Kunci HP dengan Password Custom", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text("Kunci HP dengan PIN Custom", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
                                     Text(
-                                        text = "HP target bisa membuka kunci sendiri jika tahu passwordnya, atau Anda matikan secara manual kapan saja.",
+                                        text = "Gunakan PIN angka 4–8 digit. HP target akan terkunci penuh dan hanya bisa dibuka dengan PIN ini atau dimatikan dari jarak jauh.",
                                         fontSize = 11.sp,
                                         color = NexusColors.TextMuted
                                     )
@@ -724,8 +724,10 @@ fun RemoteControlScreen(
 
                             OutlinedTextField(
                                 value = lockPassword,
-                                onValueChange = { if (it.length <= 64) lockPassword = it },
-                                label = { Text("Password Custom (4–64 karakter)") },
+                                onValueChange = { raw ->
+                                    lockPassword = raw.filter(Char::isDigit).take(8)
+                                },
+                                label = { Text("PIN Angka Custom (4–8 digit)") },
                                 singleLine = true,
                                 visualTransformation = if (showLockPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
@@ -737,35 +739,35 @@ fun RemoteControlScreen(
                                         )
                                     }
                                 },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                 colors = fieldColors,
                                 modifier = Modifier.fillMaxWidth()
                             )
 
                             Button(
                                 onClick = {
-                                    val pwd = lockPassword.trim()
-                                    if (pwd.length >= 4) {
+                                    val pin = lockPassword.filter(Char::isDigit)
+                                    if (pin.length in 4..8) {
                                         onActivateCustomLock(
                                             device.id,
-                                            pwd,
-                                            lockTitle.trim().ifBlank { "Perangkat Dikunci" },
-                                            lockMsg.trim().ifBlank { "Masukkan password custom untuk membuka kunci layar perangkat ini." }
+                                            pin,
+                                            lockTitle.trim().ifBlank { "Perangkat Terkunci" },
+                                            lockMsg.trim().ifBlank { "Masukkan PIN untuk melanjutkan." }
                                         )
                                         lockPassword = ""
                                     }
                                 },
-                                enabled = device.online && lockPassword.trim().length >= 4,
+                                enabled = device.online && lockPassword.length in 4..8,
                                 modifier = Modifier.fillMaxWidth().height(44.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NexusColors.AmberWarn,
+                                    containerColor = NexusColors.EmeraldOk,
                                     contentColor = NexusColors.CanvasDeep
                                 )
                             ) {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Aktifkan Kunci Password", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                Text("Aktifkan Kunci PIN", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                             }
                         }
                     }

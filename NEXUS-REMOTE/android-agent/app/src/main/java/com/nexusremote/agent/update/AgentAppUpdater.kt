@@ -1,5 +1,7 @@
 package com.nexusremote.agent.update
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
@@ -12,13 +14,22 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import com.nexusremote.agent.AgentMainActivity
 import com.nexusremote.agent.BuildConfig
 import com.nexusremote.agent.service.NexusAccessibilityService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.OkHttpClient
@@ -70,6 +81,7 @@ class AgentUpdateInstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 AgentAppUpdater(context.applicationContext).clearPendingInstall()
+                AgentUpdateDownloadManager.clearReadyState(context.applicationContext)
                 AgentUpdateInstallBus.tryEmit(
                     AgentInstallFeedback(
                         success = true,
@@ -137,6 +149,236 @@ object AgentUpdateInstallBus {
 
     fun tryEmit(feedback: AgentInstallFeedback) {
         _events.tryEmit(feedback)
+    }
+}
+
+data class AgentBgDownloadState(
+    val isDownloading: Boolean = false,
+    val info: AgentUpdateInfo? = null,
+    val progressPct: Int? = null,
+    val readyApk: File? = null,
+    val readyVersionCode: Int? = null,
+    val needsInstallPermission: Boolean = false,
+    val statusText: String? = null,
+    val errorMessage: String? = null,
+    val updateTick: Long = 0L
+)
+
+object AgentUpdateDownloadManager {
+    private const val CHANNEL_ID = "nexus_agent_update_channel"
+    private const val NOTIFICATION_ID = 7042
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow(AgentBgDownloadState())
+    val state: StateFlow<AgentBgDownloadState> = _state.asStateFlow()
+
+    @Volatile
+    private var activeJob: Job? = null
+
+    fun startOrAttach(
+        context: Context,
+        info: AgentUpdateInfo,
+        autoInstall: Boolean = true
+    ) {
+        val appCtx = context.applicationContext
+        val current = _state.value
+        if (activeJob?.isActive == true && current.info?.versionCode == info.versionCode) {
+            return
+        }
+
+        val updater = AgentAppUpdater(appCtx)
+        val cachedReady = updater.getValidCachedApk(info.versionCode)
+        if (cachedReady != null) {
+            val needPerm = !updater.canInstallPackages() && !updater.hasDeviceOwnerPrivilege()
+            _state.value = AgentBgDownloadState(
+                isDownloading = false,
+                info = info,
+                progressPct = null,
+                readyApk = cachedReady,
+                readyVersionCode = info.versionCode,
+                needsInstallPermission = needPerm,
+                statusText = if (needPerm) {
+                    "Pembaruan v${info.versionName} siap. Izinkan pemasangan aplikasi dari sumber ini lalu kembali."
+                } else {
+                    "Pembaruan v${info.versionName} siap dipasang."
+                },
+                errorMessage = null,
+                updateTick = System.currentTimeMillis()
+            )
+            updater.savePendingInstall(cachedReady, info, waitingPermission = needPerm)
+            if (autoInstall && !needPerm) {
+                scope.launch {
+                    updater.installApk(cachedReady).onFailure { err ->
+                        _state.value = _state.value.copy(
+                            errorMessage = err.message ?: "Gagal membuka pemasang APK.",
+                            statusText = err.message ?: "Gagal membuka pemasang APK.",
+                            updateTick = System.currentTimeMillis()
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (activeJob?.isActive == true) {
+            activeJob?.cancel()
+        }
+
+        val initialPct = updater.getSavedPartProgressPct(info.versionCode, info.downloadUrl)
+        _state.value = AgentBgDownloadState(
+            isDownloading = true,
+            info = info,
+            progressPct = initialPct ?: 0,
+            readyApk = null,
+            readyVersionCode = null,
+            needsInstallPermission = false,
+            statusText = if (initialPct != null && initialPct > 0) {
+                "Melanjutkan unduhan v${info.versionName} ($initialPct%)..."
+            } else {
+                "Mengunduh pembaruan v${info.versionName}..."
+            },
+            errorMessage = null,
+            updateTick = System.currentTimeMillis()
+        )
+        postProgressNotification(appCtx, "Mengunduh NEXUS v${info.versionName}", initialPct ?: 0, ongoing = true)
+
+        activeJob = scope.launch {
+            var lastNotifiedPct = -2
+            updater.downloadApk(info.downloadUrl, info.versionCode) { pct ->
+                _state.value = _state.value.copy(
+                    isDownloading = true,
+                    progressPct = pct,
+                    statusText = "Mengunduh pembaruan v${info.versionName} ($pct%)...",
+                    errorMessage = null,
+                    updateTick = System.currentTimeMillis()
+                )
+                if (pct == 100 || pct - lastNotifiedPct >= 2) {
+                    lastNotifiedPct = pct
+                    postProgressNotification(
+                        appCtx,
+                        "Mengunduh NEXUS v${info.versionName} ($pct%)",
+                        pct,
+                        ongoing = true
+                    )
+                }
+            }.onSuccess { apk ->
+                val needPerm = !updater.canInstallPackages() && !updater.hasDeviceOwnerPrivilege()
+                updater.savePendingInstall(apk, info, waitingPermission = needPerm)
+                _state.value = AgentBgDownloadState(
+                    isDownloading = false,
+                    info = info,
+                    progressPct = null,
+                    readyApk = apk,
+                    readyVersionCode = info.versionCode,
+                    needsInstallPermission = needPerm,
+                    statusText = if (needPerm) {
+                        "Pembaruan v${info.versionName} siap. Izinkan pemasangan aplikasi dari sumber ini lalu kembali."
+                    } else {
+                        "Menyiapkan pemasangan v${info.versionName}..."
+                    },
+                    errorMessage = null,
+                    updateTick = System.currentTimeMillis()
+                )
+                postReadyNotification(appCtx, "NEXUS v${info.versionName} siap dipasang", "Ketuk untuk memasang pembaruan.")
+                if (autoInstall && !needPerm) {
+                    updater.installApk(apk)
+                        .onSuccess {
+                            _state.value = _state.value.copy(
+                                statusText = "Konfirmasi pemasangan v${info.versionName} dibuka.",
+                                updateTick = System.currentTimeMillis()
+                            )
+                        }
+                        .onFailure { err ->
+                            _state.value = _state.value.copy(
+                                errorMessage = err.message ?: "Gagal membuka pemasang APK.",
+                                statusText = err.message ?: "Gagal membuka pemasang APK.",
+                                updateTick = System.currentTimeMillis()
+                            )
+                        }
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: "Gagal mengunduh pembaruan."
+                val savedPct = updater.getSavedPartProgressPct(info.versionCode, info.downloadUrl)
+                _state.value = _state.value.copy(
+                    isDownloading = false,
+                    progressPct = null,
+                    statusText = if (savedPct != null && savedPct > 0) {
+                        "$msg Unduhan tersimpan di $savedPct% dan akan dilanjutkan."
+                    } else {
+                        msg
+                    },
+                    errorMessage = msg,
+                    updateTick = System.currentTimeMillis()
+                )
+                postReadyNotification(appCtx, "Unduhan NEXUS v${info.versionName} terjeda", "Buka aplikasi untuk melanjutkan.")
+            }
+        }
+    }
+
+    fun clearReadyState(context: Context) {
+        val appCtx = context.applicationContext
+        runCatching {
+            appCtx.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        }
+        _state.value = AgentBgDownloadState()
+    }
+
+    private fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Pembaruan NEXUS",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    private fun openAppPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, AgentMainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getActivity(context, NOTIFICATION_ID, intent, flags)
+    }
+
+    private fun postProgressNotification(context: Context, title: String, pct: Int, ongoing: Boolean) {
+        runCatching {
+            ensureChannel(context)
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText("Berjalan di latar belakang • $pct%")
+                .setProgress(100, pct.coerceIn(0, 100), false)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setOngoing(ongoing)
+                .setContentIntent(openAppPendingIntent(context))
+                .build()
+            nm.notify(NOTIFICATION_ID, notif)
+        }
+    }
+
+    private fun postReadyNotification(context: Context, title: String, text: String) {
+        runCatching {
+            ensureChannel(context)
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setSilent(true)
+                .setContentIntent(openAppPendingIntent(context))
+                .build()
+            nm.notify(NOTIFICATION_ID, notif)
+        }
     }
 }
 
@@ -517,58 +759,178 @@ class AgentAppUpdater(private val context: Context) {
         return parsed
     }
 
+    fun hasDeviceOwnerPrivilege(): Boolean = isDeviceOwnerApp()
+
+    fun getValidCachedApk(versionCode: Int): File? {
+        if (versionCode <= 0) return null
+        val dir = File(context.cacheDir, "updates")
+        val outFile = File(dir, "nexus-agent-update.apk")
+        val cachedCode = prefs.getInt(KEY_READY_VERSION_CODE, prefs.getInt(KEY_PENDING_VERSION_CODE, 0))
+        return if (cachedCode == versionCode && outFile.exists() && isValidApkArchive(outFile)) outFile else null
+    }
+
+    fun getSavedPartProgressPct(versionCode: Int, url: String): Int? {
+        val partFile = File(File(context.cacheDir, "updates"), "nexus-agent-update.apk.part")
+        if (!partFile.exists() || partFile.length() <= 0L) return null
+        val savedCode = prefs.getInt(KEY_PART_VERSION_CODE, 0)
+        val savedUrl = prefs.getString(KEY_PART_URL, "").orEmpty()
+        if ((versionCode > 0 && savedCode != versionCode) || savedUrl != url) return null
+        val savedTotal = prefs.getLong(KEY_PART_TOTAL_BYTES, 0L)
+        return if (savedTotal > 0L) ((partFile.length() * 100L) / savedTotal).toInt().coerceIn(1, 99) else null
+    }
+
+    private fun clearPartMetadata() {
+        prefs.edit()
+            .remove(KEY_PART_VERSION_CODE)
+            .remove(KEY_PART_URL)
+            .remove(KEY_PART_TOTAL_BYTES)
+            .apply()
+    }
+
     suspend fun downloadApk(
         url: String,
+        versionCode: Int = 0,
         onProgress: (Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             require(isTrustedGithubUrl(url)) { "URL unduhan APK tidak diizinkan (wajib HTTPS GitHub resmi)." }
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            dir.listFiles()?.forEach { old -> if (old.name.endsWith(".apk")) old.delete() }
             val outFile = File(dir, "nexus-agent-update.apk")
+            val partFile = File(dir, "nexus-agent-update.apk.part")
 
-            val req = Request.Builder()
-                .url(url)
-                .cacheControl(CacheControl.FORCE_NETWORK)
-                .header("User-Agent", USER_AGENT)
-                .get()
-                .build()
-            downloadClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) {
-                    throw IllegalStateException("Gagal mengunduh APK pembaruan (kode ${res.code})")
+            // Jika berkas lengkap untuk versi ini sudah valid di cache, langsung pakai tanpa unduh ulang
+            if (versionCode > 0 && outFile.exists() &&
+                prefs.getInt(KEY_READY_VERSION_CODE, 0) == versionCode &&
+                isValidApkArchive(outFile)
+            ) {
+                onProgress(100)
+                return@runCatching outFile
+            }
+
+            // Cek apakah file parsial cocok dengan versi & URL yang sedang diminta
+            val savedCode = prefs.getInt(KEY_PART_VERSION_CODE, 0)
+            val savedUrl = prefs.getString(KEY_PART_URL, "").orEmpty()
+            val matchesPart = (versionCode <= 0 || savedCode == versionCode) && savedUrl == url
+            if (!matchesPart) {
+                if (partFile.exists()) partFile.delete()
+                clearPartMetadata()
+            }
+
+            var attempt = 0
+            while (attempt < 2) {
+                attempt++
+                var existingBytes = if (partFile.exists()) partFile.length() else 0L
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .header("User-Agent", USER_AGENT)
+                    .get()
+                if (existingBytes > 0L) {
+                    reqBuilder.header("Range", "bytes=$existingBytes-")
                 }
-                val body = res.body ?: throw IllegalStateException("Berkas APK pembaruan kosong")
-                val total = body.contentLength()
-                var downloaded = 0L
-                var lastReportedPct = -1
-                val buf = ByteArray(16 * 1024)
-                body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read == -1) break
-                            output.write(buf, 0, read)
-                            downloaded += read
-                            val pct = if (total > 0L) {
-                                ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-                            } else {
-                                ((downloaded / 350_000L).toInt() * 2).coerceIn(2, 95)
+
+                var shouldRetryFromZero = false
+                downloadClient.newCall(reqBuilder.build()).execute().use { res ->
+                    if (res.code == 416 && existingBytes > 0L) {
+                        // File parsial sudah mencapai akhir atau offset tidak valid
+                        if (outFile.exists()) outFile.delete()
+                        val moved = partFile.renameTo(outFile) || runCatching {
+                            partFile.copyTo(outFile, overwrite = true)
+                            partFile.delete()
+                            true
+                        }.getOrDefault(false)
+                        if (moved && isValidApkArchive(outFile)) {
+                            clearPartMetadata()
+                            if (versionCode > 0) prefs.edit().putInt(KEY_READY_VERSION_CODE, versionCode).apply()
+                            onProgress(100)
+                            return@runCatching outFile
+                        }
+                        if (partFile.exists()) partFile.delete()
+                        if (outFile.exists()) outFile.delete()
+                        clearPartMetadata()
+                        shouldRetryFromZero = true
+                        return@use
+                    }
+
+                    if (!res.isSuccessful) {
+                        throw IllegalStateException("Gagal mengunduh APK pembaruan (kode ${res.code})")
+                    }
+                    val body = res.body ?: throw IllegalStateException("Berkas APK pembaruan kosong")
+                    val append = res.code == 206 && existingBytes > 0L
+                    if (!append && existingBytes > 0L) {
+                        existingBytes = 0L
+                        if (partFile.exists()) partFile.delete()
+                    }
+                    val contentRangeTotal = res.header("Content-Range")
+                        ?.substringAfterLast("/")
+                        ?.trim()
+                        ?.toLongOrNull()
+                        ?: 0L
+                    val total = when {
+                        contentRangeTotal > 0L -> contentRangeTotal
+                        body.contentLength() > 0L -> existingBytes + body.contentLength()
+                        else -> 0L
+                    }
+
+                    prefs.edit()
+                        .putInt(KEY_PART_VERSION_CODE, versionCode)
+                        .putString(KEY_PART_URL, url)
+                        .putLong(KEY_PART_TOTAL_BYTES, total)
+                        .apply()
+
+                    var downloaded = existingBytes
+                    var lastReportedPct = -1
+                    if (total > 0L && downloaded > 0L) {
+                        val initPct = ((downloaded * 100L) / total).toInt().coerceIn(0, 99)
+                        lastReportedPct = initPct
+                        onProgress(initPct)
+                    }
+
+                    val buf = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(partFile, append).use { output ->
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                val pct = if (total > 0L) {
+                                    ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                } else {
+                                    ((downloaded / 350_000L).toInt() * 2).coerceIn(2, 95)
+                                }
+                                if (pct != lastReportedPct) {
+                                    lastReportedPct = pct
+                                    onProgress(pct)
+                                }
                             }
-                            if (pct != lastReportedPct) {
-                                lastReportedPct = pct
-                                onProgress(pct)
-                            }
+                            output.flush()
                         }
                     }
                 }
-                onProgress(100)
-            }
 
-            if (!isValidApkArchive(outFile)) {
-                outFile.delete()
-                throw IllegalStateException("Berkas APK yang diunduh rusak atau bukan paket NEXUS yang valid.")
+                if (shouldRetryFromZero) continue
+
+                if (outFile.exists()) outFile.delete()
+                val finalized = partFile.renameTo(outFile) || runCatching {
+                    partFile.copyTo(outFile, overwrite = true)
+                    partFile.delete()
+                    true
+                }.getOrDefault(false)
+                if (!finalized || !isValidApkArchive(outFile)) {
+                    if (outFile.exists()) outFile.delete()
+                    if (partFile.exists()) partFile.delete()
+                    clearPartMetadata()
+                    throw IllegalStateException("Berkas APK yang diunduh rusak atau bukan paket NEXUS yang valid.")
+                }
+                clearPartMetadata()
+                if (versionCode > 0) {
+                    prefs.edit().putInt(KEY_READY_VERSION_CODE, versionCode).apply()
+                }
+                onProgress(100)
+                return@runCatching outFile
             }
-            outFile
+            throw IllegalStateException("Gagal menyelesaikan unduhan APK pembaruan.")
         }
     }
 
@@ -711,11 +1073,11 @@ class AgentAppUpdater(private val context: Context) {
         } else {
             val cachedFile = File(File(context.cacheDir, "updates"), "nexus-agent-update.apk")
             if (cachedFile.exists() && isValidApkArchive(cachedFile) &&
-                prefs.getInt(KEY_PENDING_VERSION_CODE, 0) == info.versionCode
+                prefs.getInt(KEY_READY_VERSION_CODE, prefs.getInt(KEY_PENDING_VERSION_CODE, 0)) == info.versionCode
             ) {
                 cachedFile
             } else {
-                downloadApk(info.downloadUrl) {}.getOrNull() ?: return false
+                downloadApk(info.downloadUrl, info.versionCode) {}.getOrNull() ?: return false
             }
         }
 
@@ -820,5 +1182,9 @@ class AgentAppUpdater(private val context: Context) {
         private const val KEY_BG_LAST_CHECK_AT = "bg_last_check_at"
         private const val KEY_BG_LAST_INSTALL_TRY_AT = "bg_last_install_try_at"
         private const val KEY_BG_LAST_INSTALL_CODE = "bg_last_install_code"
+        private const val KEY_PART_VERSION_CODE = "dl_part_version_code"
+        private const val KEY_PART_URL = "dl_part_url"
+        private const val KEY_PART_TOTAL_BYTES = "dl_part_total_bytes"
+        private const val KEY_READY_VERSION_CODE = "dl_ready_version_code"
     }
 }
