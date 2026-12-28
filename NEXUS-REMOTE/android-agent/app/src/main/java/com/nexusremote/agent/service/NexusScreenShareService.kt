@@ -428,7 +428,7 @@ class NexusScreenShareService : Service() {
         val channelId = if (standby) "nexus_live_standby_channel" else "nexus_live_screen_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
-            val channelName = if (standby) "Layanan Siaga NEXUS" else "Layanan Layar NEXUS"
+            val channelName = if (standby) "Layanan Siaga GHOSTECK" else "Layanan Layar GHOSTECK"
             val ch = NotificationChannel(
                 channelId,
                 channelName,
@@ -451,7 +451,7 @@ class NexusScreenShareService : Service() {
         )
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("NEXUS")
+            .setContentTitle("GHOSTECK")
             .setContentText(
                 when {
                     standby -> "Siaga latar belakang"

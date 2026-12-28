@@ -1,5 +1,6 @@
 package com.nexusremote.controller.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,13 +40,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexusremote.controller.BuildConfig
+import com.nexusremote.controller.R
 import com.nexusremote.controller.ui.components.GlassSubNavBar
 import com.nexusremote.controller.ui.components.SubPanelTab
 import com.nexusremote.controller.ui.theme.GlassCard
@@ -91,6 +96,25 @@ fun InfoScreen(
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth(), accent = cfg.backgroundStyle.primaryGlow) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF010205))
+                                    .border(1.dp, NexusColors.CyanAccent.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ghosteck_distrax_logo),
+                                    contentDescription = "Logo GHOSTECK Distrax",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(68.dp)
+                                )
+                            }
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -110,16 +134,21 @@ fun InfoScreen(
                                         .border(1.dp, NexusColors.CyanAccent.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = NexusColors.CyanAccent, modifier = Modifier.size(28.dp))
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                                        contentDescription = "Ikon GHOSTECK REMOTE",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
+                                    )
                                 }
                                 Column {
-                                    Text("NEXUS REMOTE", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
-                                    Text("NEXUS REMOTE · Liquid Glass UI", fontSize = 12.sp, color = NexusColors.CyanAccent)
+                                    Text("GHOSTECK REMOTE", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                    Text("Distrax · Edisi Pengendali", fontSize = 12.sp, color = NexusColors.CyanAccent)
                                 }
                             }
 
                             Text(
-                                text = "Sistem kendali jarak jauh, pemantauan telemetri perangkat real-time, serta penguncian aplikasi otomatis (Auto Force Close) antara perangkat Pengendali NEXUS REMOTE dan aplikasi target NEXUS.",
+                                text = "Sistem kendali jarak jauh, pemantauan telemetri perangkat real-time, serta penguncian aplikasi otomatis (Auto Force Close) antara perangkat Pengendali GHOSTECK REMOTE dan aplikasi target GHOSTECK (Distrax).",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
                             )
@@ -144,7 +173,7 @@ fun InfoScreen(
                                 text = if (updateState.available != null) {
                                     "Versi baru v${updateState.available.versionName} (Build ${updateState.available.versionCode}) tersedia untuk langsung diperbarui tanpa menghapus versi lama."
                                 } else {
-                                    updateState.statusText ?: "Anda sedang menjalankan versi rilis resmi NEXUS REMOTE."
+                                    updateState.statusText ?: "Anda sedang menjalankan versi rilis resmi GHOSTECK REMOTE."
                                 },
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
@@ -229,7 +258,7 @@ fun InfoScreen(
                             }
 
                             Text(
-                                text = "NEXUS REMOTE dirancang dan dikembangkan oleh Gunn Manggda sebagai platform manajemen dan proteksi perangkat Android terpadu dengan antarmuka Liquid Glass modern serta protokol komunikasi aman berlatensi rendah.",
+                                text = "GHOSTECK REMOTE (Distrax) dirancang dan dikembangkan oleh Gunn Manggda sebagai platform manajemen dan proteksi perangkat Android terpadu dengan antarmuka Liquid Glass modern serta protokol komunikasi aman berlatensi rendah.",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
                             )
@@ -237,7 +266,7 @@ fun InfoScreen(
                             InfoRow("Nama Pengembang", "Gunn Manggda")
                             InfoRow("Peran", "Full-Stack Android & Backend Architect")
                             InfoRow("Platform", "Android Native (Kotlin · Jetpack Compose)")
-                            InfoRow("Desain UI", "NEXUS Liquid Glass System")
+                            InfoRow("Desain UI", "GHOSTECK Distrax Glass System")
                             InfoRow("Tanggal Rilis", BuildConfig.RELEASE_DATE)
                         }
                     }
@@ -248,7 +277,7 @@ fun InfoScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Rounded.Code, contentDescription = null, tint = NexusColors.CyanAccent)
-                                Text("Arsitektur Ekosistem NEXUS", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
+                                Text("Arsitektur Ekosistem GHOSTECK", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary)
                             }
                             FeatureInfoItem(
                                 icon = Icons.Rounded.Lock,
@@ -258,7 +287,7 @@ fun InfoScreen(
                             FeatureInfoItem(
                                 icon = Icons.Rounded.Security,
                                 title = "Koneksi Latar Belakang Persisten",
-                                desc = "Aplikasi NEXUS berjalan senyap di latar belakang dengan perlindungan WakeLock & Keep-Alive."
+                                desc = "Aplikasi GHOSTECK berjalan senyap di latar belakang dengan perlindungan WakeLock & Keep-Alive."
                             )
                             FeatureInfoItem(
                                 icon = Icons.Rounded.Info,
@@ -276,9 +305,9 @@ fun InfoScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Cara Kerja Pengunci Force Close", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = NexusColors.TextPrimary)
                             Text(
-                                text = "1. Pilih aplikasi di tab Kunci dari NEXUS REMOTE lalu ketuk Kunci.\n" +
-                                    "2. Saat aplikasi tersebut dibuka di HP target (termasuk lewat Recent Apps), Layanan Aksesibilitas NEXUS akan segera menutupnya otomatis kembali ke layar utama.\n" +
-                                    "3. Untuk membuka kunci dari NEXUS REMOTE, tekan Buka pada aplikasi terkait. Untuk membuka saat HP target tidak memiliki internet, buka aplikasi NEXUS -> tab Keamanan -> masukkan PIN Darurat Pemilik.",
+                                text = "1. Pilih aplikasi di tab Kunci dari GHOSTECK REMOTE lalu ketuk Kunci.\n" +
+                                    "2. Saat aplikasi tersebut dibuka di HP target (termasuk lewat Recent Apps), Layanan Aksesibilitas GHOSTECK akan segera menutupnya otomatis kembali ke layar utama.\n" +
+                                    "3. Untuk membuka kunci dari GHOSTECK REMOTE, tekan Buka pada aplikasi terkait. Untuk membuka saat HP target tidak memiliki internet, buka aplikasi GHOSTECK -> tab Keamanan -> masukkan PIN Darurat Pemilik.",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
                             )
@@ -291,8 +320,8 @@ fun InfoScreen(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Tips Menjaga Koneksi Agen Tetap Aktif", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = NexusColors.TextPrimary)
                             Text(
-                                text = "• Pastikan izin 'Berjalan Terus di Latar Belakang' (Bebas Penghemat Baterai) aktif di aplikasi NEXUS.\n" +
-                                    "• Pastikan 'NEXUS Penjaga Kunci Aplikasi' menyala di Setelan Aksesibilitas HP target.\n" +
+                                text = "• Pastikan izin 'Berjalan Terus di Latar Belakang' (Bebas Penghemat Baterai) aktif di aplikasi GHOSTECK.\n" +
+                                    "• Pastikan 'GHOSTECK Penjaga Kunci Aplikasi' menyala di Setelan Aksesibilitas HP target.\n" +
                                     "• Semua sandi dan PIN Darurat diproteksi menggunakan hash PBKDF2-SHA256 & penyimpanan terenkripsi Android.",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
@@ -306,7 +335,7 @@ fun InfoScreen(
         item {
             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
+                    text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )

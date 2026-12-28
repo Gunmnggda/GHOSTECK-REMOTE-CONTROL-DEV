@@ -752,7 +752,7 @@ class AgentWebRtcManager(
 
         val accessibility = NexusAccessibilityService.instance
         if (accessibility == null) {
-            sendAck(false, "Layanan Aksesibilitas NEXUS belum aktif di perangkat target")
+            sendAck(false, "Layanan Aksesibilitas GHOSTECK belum aktif di perangkat target")
             return
         }
 

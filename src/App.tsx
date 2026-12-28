@@ -415,7 +415,7 @@ function AppShell() {
           </div>
           <div className="min-w-0">
             <div className="font-display text-sm font-semibold tracking-tight text-white whitespace-nowrap">
-              NEXUS ADMIN
+              GHOSTECK · Distrax
             </div>
             <div className="text-[11px] text-zinc-300/80 whitespace-nowrap">Backend Console</div>
           </div>
@@ -448,7 +448,7 @@ function AppShell() {
           />
           <div className="relative w-72 max-w-[85vw] glass-dock rounded-[28px] p-4 flex flex-col z-10">
             <div className="flex items-center justify-between pb-4 border-b border-white/15">
-              <span className="font-display text-sm font-semibold text-white">NEXUS ADMIN</span>
+              <span className="font-display text-sm font-semibold text-white">GHOSTECK · Distrax</span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}

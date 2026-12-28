@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,10 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import com.nexusremote.controller.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexusremote.controller.BuildConfig
@@ -197,21 +201,24 @@ fun AuthScreen(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = NexusColors.CyanAccent
+                            Image(
+                                painter = painterResource(id = R.drawable.ghosteck_distrax_logo),
+                                contentDescription = "Logo GHOSTECK Distrax",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(width = 48.dp, height = 38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                             )
                         }
                         Column {
                             Text(
-                                text = "NEXUS REMOTE",
+                                text = "GHOSTECK REMOTE",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NexusColors.TextPrimary
                             )
                             Text(
-                                text = if (isRegisterMode) "Buat Akun Baru" else "Masuk Akun Pengguna",
+                                text = if (isRegisterMode) "Distrax · Buat Akun Baru" else "Distrax · Masuk Akun Pengguna",
                                 fontSize = 12.sp,
                                 color = NexusColors.TextMuted
                             )
@@ -432,7 +439,7 @@ fun AuthScreen(
         }
 
         Text(
-            text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
             fontSize = 11.sp,
             color = NexusColors.TextMuted,
             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp)

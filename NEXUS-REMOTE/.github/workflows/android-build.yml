@@ -52,8 +52,17 @@ jobs:
         run: |
           NEXT_CODE=$((100 + GITHUB_RUN_NUMBER))
           NEXT_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          RELEASE_DATE_ID=$(node -e '
+            const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+            const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+            const y = parts.find(p => p.type === "year").value;
+            const m = Number(parts.find(p => p.type === "month").value) - 1;
+            const d = Number(parts.find(p => p.type === "day").value);
+            process.stdout.write(`${d} ${months[m]} ${y}`);
+          ')
           echo "NEXUS_VERSION_CODE=$NEXT_CODE" >> "$GITHUB_ENV"
           echo "NEXUS_VERSION_NAME=$NEXT_NAME" >> "$GITHUB_ENV"
+          echo "NEXUS_RELEASE_DATE=$RELEASE_DATE_ID" >> "$GITHUB_ENV"
 
           mkdir -p /tmp/nexus-signing-controller
           KEYSTORE_FILE="/tmp/nexus-signing-controller/nexus-release.jks"
@@ -152,8 +161,17 @@ jobs:
         run: |
           NEXT_CODE=$((100 + GITHUB_RUN_NUMBER))
           NEXT_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          RELEASE_DATE_ID=$(node -e '
+            const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+            const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+            const y = parts.find(p => p.type === "year").value;
+            const m = Number(parts.find(p => p.type === "month").value) - 1;
+            const d = Number(parts.find(p => p.type === "day").value);
+            process.stdout.write(`${d} ${months[m]} ${y}`);
+          ')
           echo "NEXUS_VERSION_CODE=$NEXT_CODE" >> "$GITHUB_ENV"
           echo "NEXUS_VERSION_NAME=$NEXT_NAME" >> "$GITHUB_ENV"
+          echo "NEXUS_RELEASE_DATE=$RELEASE_DATE_ID" >> "$GITHUB_ENV"
 
           mkdir -p /tmp/nexus-signing-agent
           KEYSTORE_FILE="/tmp/nexus-signing-agent/nexus-release.jks"
@@ -227,7 +245,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 10
+          fetch-depth: 50
       - uses: actions/download-artifact@v4
         with:
           name: nexus-controller-release
@@ -242,6 +260,28 @@ jobs:
         run: |
           NEXT_CODE=$((100 + GITHUB_RUN_NUMBER))
           NEXT_NAME="1.1.${GITHUB_RUN_NUMBER}"
+          HEAD_SHA=$(git rev-parse HEAD)
+          RELEASE_DATE_ID=$(node -e '
+            const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+            const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+            const y = parts.find(p => p.type === "year").value;
+            const m = Number(parts.find(p => p.type === "month").value) - 1;
+            const d = Number(parts.find(p => p.type === "day").value);
+            process.stdout.write(`${d} ${months[m]} ${y}`);
+          ')
+
+          PREV_SHA=""
+          if curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/version.json?t=$(date +%s)" -o /tmp/prev-version.json 2>/dev/null; then
+            PREV_SHA=$(node -e '
+              const fs = require("fs");
+              try {
+                const j = JSON.parse(fs.readFileSync("/tmp/prev-version.json", "utf8"));
+                if (typeof j.lastReleasedSha === "string" && /^[0-9a-f]{7,40}$/i.test(j.lastReleasedSha.trim())) {
+                  process.stdout.write(j.lastReleasedSha.trim());
+                }
+              } catch {}
+            ')
+          fi
 
           BACKEND_HASH=$( (sha256sum server.ts package.json .env.example index.html 2>/dev/null; find src -type f | sort | xargs sha256sum 2>/dev/null) | sha256sum | awk '{print $1}' )
           CHANGED_JSON=$(node -e '
@@ -255,38 +295,48 @@ jobs:
             process.stdout.write(JSON.stringify(files));
           ')
 
+          export PREV_SHA HEAD_SHA
           CHANGELOG_JSON=$(node -e '
             const cp = require("child_process");
-            const defaults = [
-              "Peningkatan performa aplikasi dan koneksi real-time.",
-              "Perbaikan bug Live Screen dan stabilitas sistem.",
-              "Pembaruan sistem konfirmasi update otomatis.",
-              "Optimalisasi penguncian aplikasi & layanan latar.",
-              "Peningkatan keamanan dan keandalan rilis terbaru."
-            ];
+            const prevSha = (process.env.PREV_SHA || "").trim();
+            const headSha = (process.env.HEAD_SHA || "HEAD").trim();
+            let range = "";
+            if (prevSha && prevSha !== headSha) {
+              try {
+                cp.execSync(`git cat-file -e ${prevSha}^{commit}`, { stdio: "ignore" });
+                range = `${prevSha}..HEAD`;
+              } catch {}
+            }
+            const cmd = range
+              ? `git log ${range} --no-merges --pretty=format:%s`
+              : "git log -n 1 --no-merges --pretty=format:%s";
             let commits = [];
             try {
-              const out = cp.execSync("git log -n 6 --pretty=format:%s", { encoding: "utf8" });
+              const out = cp.execSync(cmd, { encoding: "utf8" });
               commits = out
                 .split(/\r?\n/)
                 .map((s) => s.trim())
-                .filter((s) => s && !/^Merge\b/i.test(s) && !/^\[skip ci\]/i.test(s))
+                .filter((s) => s && !/^Merge\b/i.test(s) && !/^\[skip ci\]/i.test(s) && !/^(chore|ci|docs|style)(\([^)]+\))?:/i.test(s))
                 .map((s) => s.replace(/^[a-z]+(\([^)]+\))?:\s*/i, ""))
-                .map((s) => s.length > 78 ? s.slice(0, 75) + "..." : s);
+                .map((s) => s.length > 90 ? s.slice(0, 87) + "..." : s);
             } catch {}
             const unique = [];
-            for (const item of [...commits, ...defaults]) {
+            for (const item of commits) {
               if (item && !unique.includes(item)) unique.push(item);
-              if (unique.length >= 5) break;
+              if (unique.length >= 6) break;
+            }
+            if (unique.length === 0) {
+              unique.push("Perbaikan bug dan pembaruan pada versi terbaru.");
             }
             process.stdout.write(JSON.stringify(unique));
           ')
 
-          export NEXT_CODE NEXT_NAME BACKEND_HASH CHANGED_JSON CHANGELOG_JSON
+          export NEXT_CODE NEXT_NAME RELEASE_DATE_ID HEAD_SHA BACKEND_HASH CHANGED_JSON CHANGELOG_JSON
           node -e '
             const fs = require("fs");
             const nextCode = Number(process.env.NEXT_CODE);
             const nextName = String(process.env.NEXT_NAME || "").trim();
+            const releaseDate = String(process.env.RELEASE_DATE_ID || "").trim();
             if (!Number.isInteger(nextCode) || nextCode <= 0 || !nextName) {
               throw new Error(`Invalid release version env: NEXT_CODE=${process.env.NEXT_CODE}, NEXT_NAME=${process.env.NEXT_NAME}`);
             }
@@ -296,37 +346,41 @@ jobs:
             const payload = {
               versionCode: nextCode,
               versionName: nextName,
+              releaseDate,
+              lastReleasedSha: process.env.HEAD_SHA || "",
               controllerUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/latest/nexus-controller-release.apk`,
               agentUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/latest/nexus-agent-release.apk`,
               changelog,
-              releaseNotes: bulletNotes || `Pembaruan NEXUS REMOTE v${nextName} (Build ${nextCode}).`,
+              releaseNotes: bulletNotes || `Pembaruan GHOSTECK (Distrax) v${nextName} (Build ${nextCode}).`,
               backendVersion: nextName,
               backendBuildHash: process.env.BACKEND_HASH || "",
               backendUpdatedAt: new Date().toISOString(),
               backendChangedFiles: changedFiles,
-              backendReleaseNotes: `Pembaruan backend & panel Admin Web v${nextName}. Unduh ZIP Wispbyte terbaru dan ekstrak ulang ke server.`
+              backendReleaseNotes: `Pembaruan SERVER GHOSTECK & panel Web v${nextName}. Unduh ZIP Wispbyte terbaru dan ekstrak ulang ke server.`
             };
             if (!Array.isArray(payload.changelog) || payload.changelog.length === 0) {
               throw new Error("version.json changelog must not be empty");
             }
             fs.writeFileSync("release-assets/version.json", JSON.stringify(payload, null, 2));
             fs.writeFileSync("release-assets/RELEASE_NOTES.md", [
-              `### Pembaruan NEXUS REMOTE v${nextName} (Build ${nextCode})`,
+              `### Pembaruan GHOSTECK (Distrax) v${nextName} (Build ${nextCode})`,
+              `**Tanggal Rilis:** ${releaseDate}`,
               "",
               "**Apa yang baru?**",
               bulletNotes,
               "",
-              "- **Controller (HP Pengendali):** `nexus-controller-release.apk`",
-              "- **Agen (HP Target):** `nexus-agent-release.apk`"
+              "- **Controller (GHOSTECK REMOTE):** `nexus-controller-release.apk`",
+              "- **Agen (GHOSTECK):** `nexus-agent-release.apk`"
             ].join("\n"));
           '
+
           echo "=== Validasi release-assets/version.json ==="
           cat release-assets/version.json
 
           NOTES_FILE="release-assets/RELEASE_NOTES.md"
           if ! gh release view latest >/dev/null 2>&1; then
             gh release create latest \
-              --title "NEXUS REMOTE v${NEXT_NAME} (Build ${NEXT_CODE})" \
+              --title "GHOSTECK (Distrax) v${NEXT_NAME} (Build ${NEXT_CODE})" \
               --notes-file "$NOTES_FILE" \
               release-assets/nexus-controller-release.apk \
               release-assets/nexus-agent-release.apk \
@@ -340,6 +394,6 @@ jobs:
               release-assets/version.json \
               --clobber
             gh release edit latest \
-              --title "NEXUS REMOTE v${NEXT_NAME} (Build ${NEXT_CODE})" \
+              --title "GHOSTECK (Distrax) v${NEXT_NAME} (Build ${NEXT_CODE})" \
               --notes-file "$NOTES_FILE"
           fi

@@ -47,7 +47,8 @@ data class AppUpdateInfo(
     val versionName: String,
     val downloadUrl: String,
     val releaseNotes: String,
-    val changelogItems: List<String> = emptyList()
+    val changelogItems: List<String> = emptyList(),
+    val releaseDate: String = ""
 )
 
 data class InstallSessionFeedback(
@@ -80,12 +81,12 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
-                NexusAppUpdater(context.applicationContext).clearPendingInstall()
+                NexusAppUpdater(context.applicationContext).purgeStaleUpdateFiles(forceAll = true)
                 ControllerUpdateDownloadManager.clearReadyState(context.applicationContext)
                 UpdateInstallBus.tryEmit(
                     InstallSessionFeedback(
                         success = true,
-                        message = "Pembaruan NEXUS REMOTE berhasil dipasang."
+                        message = "Pembaruan GHOSTECK REMOTE berhasil dipasang."
                     )
                 )
             }
@@ -263,7 +264,7 @@ object ControllerUpdateDownloadManager {
             errorMessage = null,
             updateTick = System.currentTimeMillis()
         )
-        postProgressNotification(appCtx, "Mengunduh NEXUS REMOTE v${info.versionName}", initialPct ?: 0)
+        postProgressNotification(appCtx, "Mengunduh GHOSTECK REMOTE v${info.versionName}", initialPct ?: 0)
 
         activeJob = scope.launch {
             var lastNotifiedPct = -2
@@ -278,7 +279,7 @@ object ControllerUpdateDownloadManager {
                     )
                     if (pct == 100 || pct - lastNotifiedPct >= 2) {
                         lastNotifiedPct = pct
-                        postProgressNotification(appCtx, "Mengunduh NEXUS REMOTE v${info.versionName} ($pct%)", pct)
+                        postProgressNotification(appCtx, "Mengunduh GHOSTECK REMOTE v${info.versionName} ($pct%)", pct)
                     }
                 }.onSuccess { apk ->
                     val needPerm = !updater.canInstallPackages()
@@ -291,7 +292,7 @@ object ControllerUpdateDownloadManager {
                         readyVersionCode = info.versionCode,
                         needsInstallPermission = needPerm,
                         statusText = if (needPerm) {
-                            "Izinkan 'Pasang aplikasi tidak dikenal' agar NEXUS REMOTE bisa memperbarui otomatis."
+                            "Izinkan 'Pasang aplikasi tidak dikenal' agar GHOSTECK REMOTE bisa memperbarui otomatis."
                         } else {
                             "Menyiapkan pemasang otomatis v${info.versionName}..."
                         },
@@ -314,7 +315,7 @@ object ControllerUpdateDownloadManager {
                                 )
                             }
                     }
-                    postDoneNotification(appCtx, "NEXUS REMOTE v${info.versionName} siap dipasang", "Ketuk untuk melanjutkan pemasangan.")
+                    postDoneNotification(appCtx, "GHOSTECK REMOTE v${info.versionName} siap dipasang", "Ketuk untuk melanjutkan pemasangan.")
                 }.onFailure { err ->
                     val msg = err.message ?: "Gagal mengunduh pembaruan."
                     val savedPct = updater.getSavedPartProgressPct(info.versionCode, info.downloadUrl)
@@ -329,7 +330,7 @@ object ControllerUpdateDownloadManager {
                         errorMessage = msg,
                         updateTick = System.currentTimeMillis()
                     )
-                    postDoneNotification(appCtx, "Unduhan NEXUS REMOTE v${info.versionName} terjeda", "Buka aplikasi untuk melanjutkan.")
+                    postDoneNotification(appCtx, "Unduhan GHOSTECK REMOTE v${info.versionName} terjeda", "Buka aplikasi untuk melanjutkan.")
                 }
             } finally {
                 onServiceFinish()
@@ -350,7 +351,7 @@ object ControllerUpdateDownloadManager {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Pembaruan NEXUS REMOTE",
+                "Pembaruan GHOSTECK REMOTE",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 setSound(null, null)
@@ -496,6 +497,7 @@ class NexusAppUpdater(private val context: Context) {
 
     suspend fun checkForUpdate(serverBaseUrl: String? = null): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
+            purgeStaleUpdateFiles(forceAll = false)
             val configuredUrl = BuildConfig.NEXUS_UPDATE_MANIFEST_URL.trim()
             val ownerRepo = extractGithubOwnerRepo(configuredUrl)
             val repoList = linkedSetOf(ownerRepo, DEFAULT_GITHUB_REPO)
@@ -695,6 +697,7 @@ class NexusAppUpdater(private val context: Context) {
         val releaseName = release.optCleanString("name")
         val bodyNotes = release.optCleanString("body")
         val tagName = release.optCleanString("tag_name").removePrefix("v").removePrefix("V")
+        val publishedDate = formatReleaseDateId(release.optCleanString("published_at"))
 
         val extractedBuild = extractBuildNumber(releaseName)
             ?: extractBuildNumber(bodyNotes)
@@ -713,7 +716,8 @@ class NexusAppUpdater(private val context: Context) {
                         versionName = extractedVer.ifBlank { BuildConfig.VERSION_NAME },
                         downloadUrl = controllerAssetUrl,
                         releaseNotes = bodyNotes.ifBlank { items.joinToString("\n") },
-                        changelogItems = items
+                        changelogItems = items,
+                        releaseDate = publishedDate
                     ),
                     confirmedUpToDate = true
                 )
@@ -753,6 +757,9 @@ class NexusAppUpdater(private val context: Context) {
         val notes = json.optCleanString("releaseNotes")
         val changelogArr = json.optJSONArray("changelog")
         val items = extractChangelogItems(changelogArr, notes)
+        val releaseDate = formatReleaseDateId(
+            json.optCleanString("releaseDate").ifBlank { json.optCleanString("backendUpdatedAt") }
+        )
 
         if (isTrustedGithubUrl(apkUrl) && (remoteCode > 0 || remoteName.isNotBlank()) && isNewerVersion(remoteCode, remoteName)) {
             return AppUpdateInfo(
@@ -760,10 +767,26 @@ class NexusAppUpdater(private val context: Context) {
                 versionName = remoteName.ifBlank { "1.1.$remoteCode" },
                 downloadUrl = apkUrl,
                 releaseNotes = notes.ifBlank { items.joinToString("\n") },
-                changelogItems = items
+                changelogItems = items,
+                releaseDate = releaseDate
             )
         }
         return null
+    }
+
+    private fun formatReleaseDateId(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        val isoMatch = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(trimmed)
+        if (isoMatch != null) {
+            val year = isoMatch.groupValues[1]
+            val monthIdx = isoMatch.groupValues[2].toIntOrNull()?.minus(1) ?: -1
+            val day = isoMatch.groupValues[3].toIntOrNull() ?: return trimmed
+            val months = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+            val monthName = months.getOrNull(monthIdx) ?: return trimmed
+            return "$day $monthName $year"
+        }
+        return trimmed
     }
 
     private fun isTrustedGithubUrl(rawUrl: String): Boolean {
@@ -784,7 +807,7 @@ class NexusAppUpdater(private val context: Context) {
         return if (raw.equals("null", ignoreCase = true) || raw.equals("undefined", ignoreCase = true)) "" else raw
     }
 
-    private fun isNewerVersion(remoteCode: Int, remoteName: String): Boolean {
+    fun isNewerVersion(remoteCode: Int, remoteName: String): Boolean {
         if (remoteCode > BuildConfig.VERSION_CODE) return true
         return compareSemver(remoteName, BuildConfig.VERSION_NAME) > 0
     }
@@ -824,24 +847,17 @@ class NexusAppUpdater(private val context: Context) {
                     line.isNotBlank() &&
                         !line.startsWith("#") &&
                         !line.startsWith("**") &&
-                        !line.startsWith("Pembaruan otomatis NEXUS", ignoreCase = true) &&
+                        !line.startsWith("Pembaruan otomatis", ignoreCase = true) &&
                         !line.startsWith("Pembaruan NEXUS REMOTE vundefined", ignoreCase = true) &&
+                        !line.startsWith("Pembaruan GHOSTECK REMOTE vundefined", ignoreCase = true) &&
                         !line.startsWith("APK rilis resmi", ignoreCase = true)
                 }
                 .forEach { out.add(it) }
         }
         if (out.isEmpty()) {
-            out.addAll(
-                listOf(
-                    "Peningkatan performa & koneksi real-time.",
-                    "Perbaikan bug Live Screen & sinkronisasi perangkat.",
-                    "Optimalisasi antarmuka & stabilitas sistem.",
-                    "Peningkatan keamanan sesi & auto-update.",
-                    "Pembaruan fitur NEXUS REMOTE terbaru."
-                )
-            )
+            out.add("Perbaikan bug dan pembaruan pada versi terbaru.")
         }
-        return out.distinct().take(5)
+        return out.distinct().take(6)
     }
 
     private fun extractGithubOwnerRepo(url: String): String {
@@ -853,11 +869,66 @@ class NexusAppUpdater(private val context: Context) {
         return parsed
     }
 
+    fun getApkVersionCode(file: File): Long {
+        if (!file.exists()) return -1L
+        val pkgInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    file.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            }
+        }.getOrNull() ?: return -1L
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.versionCode.toLong()
+        }
+    }
+
+    fun purgeStaleUpdateFiles(forceAll: Boolean = false) {
+        val dir = File(context.cacheDir, "updates")
+        val outFile = File(dir, "nexus-controller-update.apk")
+        val partFile = File(dir, "nexus-controller-update.apk.part")
+        val readyCode = prefs.getInt(KEY_READY_VERSION_CODE, 0)
+        val pendingCode = prefs.getInt(KEY_PENDING_VERSION_CODE, 0)
+        val partCode = prefs.getInt(KEY_PART_VERSION_CODE, 0)
+        val currentCode = BuildConfig.VERSION_CODE
+
+        val apkFileVer = if (outFile.exists()) getApkVersionCode(outFile) else -1L
+        val apkIsStale = apkFileVer > 0L && apkFileVer <= currentCode.toLong()
+
+        if (forceAll || apkIsStale || (readyCode > 0 && readyCode <= currentCode)) {
+            runCatching { if (outFile.exists()) outFile.delete() }
+            prefs.edit().remove(KEY_READY_VERSION_CODE).apply()
+        }
+        if (forceAll || (partCode > 0 && partCode <= currentCode)) {
+            runCatching { if (partFile.exists()) partFile.delete() }
+            clearPartMetadata()
+        }
+        if (forceAll || (pendingCode > 0 && pendingCode <= currentCode)) {
+            clearPendingInstall()
+        }
+    }
+
     fun getValidCachedApk(versionCode: Int): File? {
-        if (versionCode <= 0) return null
+        if (versionCode <= BuildConfig.VERSION_CODE) {
+            purgeStaleUpdateFiles(forceAll = false)
+            return null
+        }
         val outFile = File(File(context.cacheDir, "updates"), "nexus-controller-update.apk")
         val cachedCode = prefs.getInt(KEY_READY_VERSION_CODE, prefs.getInt(KEY_PENDING_VERSION_CODE, 0))
-        return if (cachedCode == versionCode && outFile.exists() && isValidApkArchive(outFile)) outFile else null
+        if (cachedCode != versionCode || !outFile.exists() || !isValidApkArchive(outFile)) return null
+        val apkCode = getApkVersionCode(outFile)
+        if (apkCode > 0L && apkCode <= BuildConfig.VERSION_CODE.toLong()) {
+            purgeStaleUpdateFiles(forceAll = false)
+            return null
+        }
+        return outFile
     }
 
     fun getSavedPartProgressPct(versionCode: Int, url: String): Int? {
@@ -1009,7 +1080,7 @@ class NexusAppUpdater(private val context: Context) {
                     if (outFile.exists()) outFile.delete()
                     if (partFile.exists()) partFile.delete()
                     clearPartMetadata()
-                    throw IllegalStateException("Berkas APK yang diunduh rusak atau bukan paket NEXUS REMOTE yang valid.")
+                    throw IllegalStateException("Berkas APK yang diunduh rusak atau bukan paket GHOSTECK REMOTE yang valid.")
                 }
                 clearPartMetadata()
                 if (versionCode > 0) {
@@ -1073,6 +1144,7 @@ class NexusAppUpdater(private val context: Context) {
             .putString(KEY_PENDING_DOWNLOAD_URL, info.downloadUrl)
             .putString(KEY_PENDING_NOTES, info.releaseNotes)
             .putString(KEY_PENDING_CHANGELOG, JSONArray(info.changelogItems).toString())
+            .putString(KEY_PENDING_RELEASE_DATE, info.releaseDate)
             .putBoolean(KEY_WAITING_PERMISSION, waitingPermission)
             .apply()
     }
@@ -1085,6 +1157,7 @@ class NexusAppUpdater(private val context: Context) {
             .remove(KEY_PENDING_DOWNLOAD_URL)
             .remove(KEY_PENDING_NOTES)
             .remove(KEY_PENDING_CHANGELOG)
+            .remove(KEY_PENDING_RELEASE_DATE)
             .putBoolean(KEY_WAITING_PERMISSION, false)
             .apply()
     }
@@ -1095,6 +1168,7 @@ class NexusAppUpdater(private val context: Context) {
         val path = prefs.getString(KEY_PENDING_APK_PATH, null) ?: return null
         val file = File(path)
         if (!isValidApkArchive(file)) {
+            purgeStaleUpdateFiles(forceAll = false)
             clearPendingInstall()
             return null
         }
@@ -1102,11 +1176,13 @@ class NexusAppUpdater(private val context: Context) {
         val name = prefs.getString(KEY_PENDING_VERSION_NAME, "").orEmpty()
         val url = prefs.getString(KEY_PENDING_DOWNLOAD_URL, "").orEmpty()
         val notes = prefs.getString(KEY_PENDING_NOTES, "").orEmpty()
+        val releaseDate = prefs.getString(KEY_PENDING_RELEASE_DATE, "").orEmpty()
         val changelogRaw = prefs.getString(KEY_PENDING_CHANGELOG, "[]").orEmpty()
         val arr = runCatching { JSONArray(changelogRaw) }.getOrNull()
         val items = extractChangelogItems(arr, notes)
-        if (name.isBlank() || !isNewerVersion(code, name)) {
-            clearPendingInstall()
+        val apkVer = getApkVersionCode(file)
+        if (name.isBlank() || !isNewerVersion(code, name) || (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong())) {
+            purgeStaleUpdateFiles(forceAll = true)
             return null
         }
         return file to AppUpdateInfo(
@@ -1114,7 +1190,8 @@ class NexusAppUpdater(private val context: Context) {
             versionName = name,
             downloadUrl = url,
             releaseNotes = notes,
-            changelogItems = items
+            changelogItems = items,
+            releaseDate = releaseDate
         )
     }
 
@@ -1187,6 +1264,7 @@ class NexusAppUpdater(private val context: Context) {
         private const val KEY_PENDING_DOWNLOAD_URL = "pending_download_url"
         private const val KEY_PENDING_NOTES = "pending_notes"
         private const val KEY_PENDING_CHANGELOG = "pending_changelog"
+        private const val KEY_PENDING_RELEASE_DATE = "pending_release_date"
         private const val KEY_WAITING_PERMISSION = "waiting_install_permission"
         private const val KEY_PART_VERSION_CODE = "dl_part_version_code"
         private const val KEY_PART_URL = "dl_part_url"

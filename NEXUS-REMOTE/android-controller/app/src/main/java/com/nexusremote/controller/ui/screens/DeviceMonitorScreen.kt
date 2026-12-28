@@ -1054,7 +1054,7 @@ fun DeviceMonitorScreen(
                 ) {
                     if (sortedDays.isEmpty()) {
                         Text(
-                            text = "Data penggunaan layar belum tersedia dari HP Agen. Pastikan izin \"Akses Penggunaan\" (Usage Access) aktif untuk NEXUS di pengaturan HP target.",
+                            text = "Data penggunaan layar belum tersedia dari HP Agen. Pastikan izin \"Akses Penggunaan\" (Usage Access) aktif untuk GHOSTECK di pengaturan HP target.",
                             fontSize = 12.sp,
                             color = NexusColors.AmberWarn
                         )
@@ -1255,7 +1255,7 @@ fun DeviceMonitorScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )

@@ -69,7 +69,7 @@ enum class NexusBackgroundStyle(
     KACA_BIRU_ROBOT(
         key = "KACA_BIRU_ROBOT",
         label = "Kaca Biru",
-        subtitle = "Kaca cair biru menyala & maskot robot NEXUS mengambang",
+        subtitle = "Kaca cair biru menyala & maskot robot GHOSTECK mengambang",
         topColor = Color(0xFF0C368A),
         midColor = Color(0xFF061B4D),
         bottomColor = Color(0xFF02091E),

@@ -450,7 +450,7 @@ class LiveScreenConsentActivity : ComponentActivity() {
                                     Text("Kontrol Sentuh Jarak Jauh", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
                                 }
                                 Text(
-                                    "Aksesibilitas NEXUS memungkinkan navigasi sentuh jarak jauh. Kolom kata sandi tetap terlindungi.",
+                                    "Aksesibilitas GHOSTECK memungkinkan navigasi sentuh jarak jauh. Kolom kata sandi tetap terlindungi.",
                                     fontSize = 11.sp,
                                     color = bodyColor
                                 )

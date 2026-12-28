@@ -258,7 +258,7 @@ class AppLockOverlayActivity : ComponentActivity() {
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Aplikasi ini sedang diblokir oleh NEXUS REMOTE. Gunakan Pengendali untuk membuka dari jarak jauh atau masukkan PIN Darurat Pemilik (berfungsi saat internet mati).",
+                            text = "Aplikasi ini sedang diblokir oleh GHOSTECK REMOTE. Gunakan Pengendali untuk membuka dari jarak jauh atau masukkan PIN Darurat Pemilik (berfungsi saat internet mati).",
                             fontSize = 13.sp,
                             color = bodyColor,
                             textAlign = TextAlign.Center
@@ -356,7 +356,7 @@ class AppLockOverlayActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "NEXUS REMOTE · Dual Unlock Aktif",
+                                text = "GHOSTECK REMOTE · Dual Unlock Aktif",
                                 fontSize = 11.sp,
                                 color = mutedColor
                             )

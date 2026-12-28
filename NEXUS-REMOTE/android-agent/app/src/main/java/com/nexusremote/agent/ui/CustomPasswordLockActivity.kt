@@ -71,9 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -96,8 +94,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nexusremote.agent.security.AgentSecureStore
 import com.nexusremote.agent.service.NexusForegroundService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -151,7 +151,7 @@ class CustomPasswordLockActivity : ComponentActivity() {
     private lateinit var store: AgentSecureStore
     private var titleState = mutableStateOf("PERANGKAT TERKUNCI")
     private var messageState = mutableStateOf("MASUKKAN PIN UNTUK MELANJUTKAN")
-    private var lockedByState = mutableStateOf("Pengendali NEXUS")
+    private var lockedByState = mutableStateOf("Pengendali GHOSTECK")
     private var pinLengthState = mutableIntStateOf(6)
 
     private val dismissReceiver = object : BroadcastReceiver() {
@@ -255,10 +255,26 @@ class CustomPasswordLockActivity : ComponentActivity() {
         }, 160L)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyFullscreenFlags()
+        } else if (!isFinishingIntentionally && !isFinishing && store.isCustomLockActive() && !store.isFullscreenMessageActive()) {
+            applyFullscreenFlags()
+            relaunchHandler.postDelayed({
+                if (!isFinishingIntentionally && !isFinishing && store.isCustomLockActive() && !store.isFullscreenMessageActive()) {
+                    applyFullscreenFlags()
+                }
+            }, 120L)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        isFinishingIntentionally = false
         readExtras(intent)
+        applyFullscreenFlags()
     }
 
     override fun onDestroy() {
@@ -340,6 +356,7 @@ private fun CustomNumericPinLockView(
     var isErrorBanner by remember { mutableStateOf(false) }
     var lockoutSecondsLeft by remember { mutableLongStateOf(0L) }
     var isChecking by remember { mutableStateOf(false) }
+    var isShaking by remember { mutableStateOf(false) }
     val shakeOffset = remember { Animatable(0f) }
 
     var showEmergencyDialog by remember { mutableStateOf(false) }
@@ -382,6 +399,7 @@ private fun CustomNumericPinLockView(
     fun triggerErrorShake(msg: String) {
         statusBanner = msg
         isErrorBanner = true
+        isShaking = true
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
         scope.launch {
             shakeOffset.snapTo(0f)
@@ -399,37 +417,43 @@ private fun CustomNumericPinLockView(
             )
             delay(280L)
             pinDigits = ""
+            isShaking = false
         }
     }
 
     fun submitPin(candidate: String) {
-        if (isChecking || lockoutSecondsLeft > 0L) return
+        if (isChecking || isShaking || lockoutSecondsLeft > 0L) return
         isChecking = true
-        when (val result = onVerifyCustomPin(candidate)) {
-            is AgentSecureStore.PinCheckResult.Success -> {
-                isChecking = false
-                isErrorBanner = false
-                statusBanner = "AKSES TERBUKA..."
-                onUnlocked("custom_password")
+        scope.launch {
+            val result = withContext(Dispatchers.Default) {
+                onVerifyCustomPin(candidate)
             }
-            is AgentSecureStore.PinCheckResult.Invalid -> {
-                isChecking = false
-                triggerErrorShake("PIN SALAH · SISA ${result.remainingAttempts}x")
-            }
-            is AgentSecureStore.PinCheckResult.LockedOut -> {
-                isChecking = false
-                lockoutSecondsLeft = result.secondsRemaining
-                triggerErrorShake("TERKUNCI ${result.secondsRemaining} DETIK")
-            }
-            is AgentSecureStore.PinCheckResult.NotConfigured -> {
-                isChecking = false
-                triggerErrorShake("PIN BELUM DIATUR")
+            when (result) {
+                is AgentSecureStore.PinCheckResult.Success -> {
+                    isChecking = false
+                    isErrorBanner = false
+                    statusBanner = "AKSES TERBUKA..."
+                    onUnlocked("custom_password")
+                }
+                is AgentSecureStore.PinCheckResult.Invalid -> {
+                    isChecking = false
+                    triggerErrorShake("PIN SALAH · SISA ${result.remainingAttempts}x")
+                }
+                is AgentSecureStore.PinCheckResult.LockedOut -> {
+                    isChecking = false
+                    lockoutSecondsLeft = result.secondsRemaining
+                    triggerErrorShake("TERKUNCI ${result.secondsRemaining} DETIK")
+                }
+                is AgentSecureStore.PinCheckResult.NotConfigured -> {
+                    isChecking = false
+                    triggerErrorShake("PIN BELUM DIATUR")
+                }
             }
         }
     }
 
     fun onDigitTap(digit: String) {
-        if (isChecking || lockoutSecondsLeft > 0L) return
+        if (isChecking || isShaking || lockoutSecondsLeft > 0L) return
         if (pinDigits.length >= safeLen) return
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         isErrorBanner = false
@@ -445,7 +469,7 @@ private fun CustomNumericPinLockView(
     }
 
     fun onBackspace() {
-        if (isChecking) return
+        if (isChecking || isShaking) return
         if (pinDigits.isNotEmpty()) {
             runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
             pinDigits = pinDigits.dropLast(1)
@@ -455,7 +479,7 @@ private fun CustomNumericPinLockView(
     }
 
     fun onClearAll() {
-        if (isChecking) return
+        if (isChecking || isShaking) return
         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
         pinDigits = ""
         isErrorBanner = false

@@ -224,7 +224,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 dispatchFinish()
             }
             .semantics {
-                contentDescription = "Halaman pembuka animasi mata NEXUS dengan audio asli. Ketuk layar untuk masuk."
+                contentDescription = "Halaman pembuka animasi mata GHOSTECK REMOTE dengan audio asli. Ketuk layar untuk masuk."
             },
         contentAlignment = Alignment.Center,
     ) {

@@ -135,7 +135,7 @@ fun routeTitle(route: String?): String = when (route) {
     NexusRoutes.LIVE_SCREEN -> "Live Screen"
     NexusRoutes.SETTINGS -> "Setelan & Kustomisasi"
     NexusRoutes.INFO -> "Info & Pengembang"
-    else -> "NEXUS REMOTE"
+    else -> "GHOSTECK REMOTE"
 }
 
 @Composable
@@ -400,7 +400,7 @@ fun FloatingGlassHeader(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Shield,
-                            contentDescription = "Logo NEXUS REMOTE",
+                            contentDescription = "Logo GHOSTECK REMOTE",
                             tint = NexusColors.CyanAccent,
                             modifier = Modifier.size(20.dp)
                         )
@@ -441,7 +441,7 @@ fun FloatingGlassHeader(
                                     )
                             )
                             Text(
-                                text = if (wsConnected) "NEXUS · Terhubung Langsung" else "NEXUS · Menyambungkan...",
+                                text = if (wsConnected) "GHOSTECK · Terhubung Langsung" else "GHOSTECK · Menyambungkan...",
                                 fontSize = 11.sp,
                                 color = if (wsConnected) NexusColors.EmeraldOk else NexusColors.AmberWarn
                             )

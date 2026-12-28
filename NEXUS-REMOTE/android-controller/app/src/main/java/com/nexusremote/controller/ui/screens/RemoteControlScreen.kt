@@ -460,7 +460,6 @@ fun RemoteControlScreen(
                                 }
                                 Button(
                                     onClick = { onDismissMessage(device.id) },
-                                    enabled = device.online,
                                     modifier = Modifier.fillMaxWidth().height(42.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -781,7 +780,7 @@ fun RemoteControlScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Panel Konektivitas & Pengaturan", fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
                         Text(
-                            text = "Sesuai aturan keamanan Android 10+, perintah ini membuka panel setelan resmi di layar perangkat target (NEXUS) agar Wi-Fi, Data Seluler, Hotspot, Bluetooth, atau Lokasi dapat diaktifkan dengan konfirmasi pengguna.",
+                            text = "Sesuai aturan keamanan Android 10+, perintah ini membuka panel setelan resmi di layar perangkat target (GHOSTECK) agar Wi-Fi, Data Seluler, Hotspot, Bluetooth, atau Lokasi dapat diaktifkan dengan konfirmasi pengguna.",
                             fontSize = 11.sp,
                             color = NexusColors.TextMuted
                         )
@@ -932,7 +931,7 @@ fun RemoteControlScreen(
         item {
             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "NEXUS REMOTE · Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )

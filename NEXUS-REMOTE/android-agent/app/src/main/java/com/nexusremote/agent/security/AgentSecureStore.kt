@@ -490,7 +490,7 @@ class AgentSecureStore(context: Context) {
             ?: "Masukkan PIN untuk melanjutkan."
 
     fun getCustomLockLockedBy(): String =
-        prefs.getString("custom_lock_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+        prefs.getString("custom_lock_by", "Pengendali GHOSTECK")?.takeIf { it.isNotBlank() } ?: "Pengendali GHOSTECK"
 
     fun getCustomLockPinLength(): Int =
         prefs.getInt("custom_lock_pin_length", 6).coerceIn(4, 8)
@@ -560,7 +560,7 @@ class AgentSecureStore(context: Context) {
             .putBoolean("fs_msg_active", true)
             .putString("fs_msg_title", title.ifBlank { "Pesan Penting" })
             .putString("fs_msg_body", body)
-            .putString("fs_msg_sent_by", sentBy.ifBlank { "Pengendali NEXUS" })
+            .putString("fs_msg_sent_by", sentBy.ifBlank { "Pengendali GHOSTECK" })
             .putLong("fs_msg_ends_at_ms", endsAtMs)
             .commit()
     }
@@ -588,7 +588,7 @@ class AgentSecureStore(context: Context) {
         prefs.getString("fs_msg_body", "").orEmpty()
 
     fun getActiveFullscreenMessageSentBy(): String =
-        prefs.getString("fs_msg_sent_by", "Pengendali NEXUS")?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+        prefs.getString("fs_msg_sent_by", "Pengendali GHOSTECK")?.takeIf { it.isNotBlank() } ?: "Pengendali GHOSTECK"
 
     fun getActiveFullscreenMessageEndsAtMs(): Long =
         prefs.getLong("fs_msg_ends_at_ms", 0L)

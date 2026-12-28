@@ -178,7 +178,7 @@ fun DashboardScreen(
                                     )
                                 }
                                 Text(
-                                    text = "NEXUS\nREMOTE",
+                                    text = "GHOSTECK\nREMOTE",
                                     fontSize = 15.sp,
                                     lineHeight = 15.sp,
                                     fontWeight = FontWeight.Black,
@@ -267,7 +267,7 @@ fun DashboardScreen(
                                         .background(shiftColorHue(Color(0xFFF43F5E), cfg.themeHueShift), CircleShape)
                                 )
                                 Text(
-                                    text = "CRIMSON SILK · NEXUS",
+                                    text = "CRIMSON SILK · GHOSTECK",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = shiftColorHue(Color(0xFFFFE4E6), cfg.themeHueShift)
@@ -466,7 +466,7 @@ fun DashboardScreen(
                                             fontStyle = if (isManga) FontStyle.Italic else FontStyle.Normal
                                         )
                                         Text(
-                                            text = "NEXUS REMOTE",
+                                            text = "GHOSTECK REMOTE",
                                             fontSize = 19.sp,
                                             fontWeight = if (isManga || cfg.backgroundStyle.isSaitamaComic) FontWeight.Black else FontWeight.Bold,
                                             fontStyle = if (isManga || cfg.backgroundStyle.isSaitamaComic) FontStyle.Italic else FontStyle.Normal,
@@ -699,8 +699,8 @@ fun DashboardScreen(
                         GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.CyanAccent) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Cara Mulai Menggunakan (3 Langkah)", fontWeight = FontWeight.Bold, color = NexusColors.TextPrimary, fontSize = 14.sp)
-                                GuideStepLine("1", "Pasang aplikasi NEXUS Agen terpisah di HP target, lalu ketuk 'Pasangkan HP Target Baru' di atas untuk membuat QR & PIN.")
-                                GuideStepLine("2", "Buka NEXUS di HP target, aktifkan izin wajib di awal, lalu pindai QR atau masukkan PIN.")
+                                GuideStepLine("1", "Pasang aplikasi GHOSTECK (Distrax) terpisah di HP target, lalu ketuk 'Pasangkan HP Target Baru' di atas untuk membuat QR & PIN.")
+                                GuideStepLine("2", "Buka GHOSTECK di HP target, aktifkan izin wajib di awal, lalu pindai QR atau masukkan PIN.")
                                 GuideStepLine("3", "Setujui pemasangan di Pengendali. Aplikasi terkunci otomatis keluar (Force Close) saat dibuka.")
                             }
                         }
@@ -735,7 +735,7 @@ fun DashboardScreen(
                                         text = if (agentReady) {
                                             "Aplikasi terkunci akan otomatis menutup saat dibuka di perangkat ini."
                                         } else {
-                                            "Buka tab Izin di aplikasi NEXUS pada HP target dan aktifkan Layanan Aksesibilitas."
+                                            "Buka tab Izin di aplikasi GHOSTECK pada HP target dan aktifkan Layanan Aksesibilitas."
                                         },
                                         fontSize = 11.sp,
                                         color = NexusColors.TextMuted
@@ -1314,7 +1314,7 @@ fun DashboardScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
+                    text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                     fontSize = 11.sp,
                     color = NexusColors.TextMuted
                 )

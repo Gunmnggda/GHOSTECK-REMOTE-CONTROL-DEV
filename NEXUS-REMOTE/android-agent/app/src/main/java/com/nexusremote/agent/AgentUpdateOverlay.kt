@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -81,16 +82,11 @@ fun AgentUpdateOverlayDialog(
     onOpenInstallPermission: () -> Unit
 ) {
     val changelog = remember(updateInfo.changelogItems, updateInfo.releaseNotes) {
-        if (updateInfo.changelogItems.isNotEmpty()) {
-            updateInfo.changelogItems
+        val cleaned = updateInfo.changelogItems.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleaned.isNotEmpty()) {
+            cleaned
         } else {
-            listOf(
-                "Peningkatan performa layanan latar belakang.",
-                "Perbaikan bug Live Screen & Force Close otomatis.",
-                "Optimalisasi WebRTC & koneksi jaringan.",
-                "Peningkatan stabilitas sistem Agen.",
-                "Pembaruan fitur keamanan terbaru."
-            )
+            listOf("Perbaikan bug dan pembaruan pada versi terbaru.")
         }
     }
 
@@ -437,28 +433,53 @@ fun AgentUpdateOverlayDialog(
 
                                 Text(
                                     text = "Versi baru tersedia",
-                                    fontSize = 20.sp,
+                                    fontSize = 16.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = accentMain
+                                    color = accentMain,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            if (!isDownloading) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(closeChipBg)
-                                        .border(1.dp, closeChipBorder, CircleShape)
-                                        .clickable(onClick = onDismiss),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Nanti",
-                                        tint = closeIconTint,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (updateInfo.releaseDate.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(closeChipBg)
+                                            .border(1.dp, closeChipBorder, RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Rilis ${updateInfo.releaseDate}",
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isManga) Color(0xFF111111) else accentMain.copy(alpha = 0.95f),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                if (!isDownloading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(closeChipBg)
+                                            .border(1.dp, closeChipBorder, CircleShape)
+                                            .clickable(onClick = onDismiss),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Nanti",
+                                            tint = closeIconTint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -497,11 +497,33 @@ interface RemoteBackendManifest {
 interface AppReleaseManifestPayload {
   versionCode: number;
   versionName: string;
+  releaseDate: string;
   controllerUrl: string;
   agentUrl: string;
   changelog: string[];
   releaseNotes: string;
   checkedAt: string;
+}
+
+function formatReleaseDateId(rawIso?: string | null): string {
+  if (!rawIso) return '';
+  const d = new Date(rawIso);
+  if (Number.isNaN(d.getTime())) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Jakarta',
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+    }).formatToParts(d);
+    const day = Number(parts.find((p) => p.type === 'day')?.value || d.getDate());
+    const monthIdx = Math.max(0, Math.min(11, Number(parts.find((p) => p.type === 'month')?.value || d.getMonth() + 1) - 1));
+    const year = parts.find((p) => p.type === 'year')?.value || String(d.getFullYear());
+    return `${day} ${months[monthIdx]} ${year}`;
+  } catch {
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+  }
 }
 
 let remoteManifestCache: { fetchedAt: number; data: RemoteBackendManifest | null } | null = null;
@@ -572,9 +594,14 @@ async function fetchLatestAppReleaseManifest(forceRefresh = false): Promise<AppR
           ? json.changelog.filter((c): c is string => typeof c === 'string' && c.trim().length > 0).slice(0, 6)
           : [];
         const notes = typeof json.releaseNotes === 'string' ? json.releaseNotes.trim() : '';
+        const releaseDate =
+          typeof json.releaseDate === 'string' && json.releaseDate.trim()
+            ? json.releaseDate.trim()
+            : formatReleaseDateId(typeof json.backendUpdatedAt === 'string' ? json.backendUpdatedAt : null);
         const payload: AppReleaseManifestPayload = {
           versionCode: code > 0 ? code : 101,
           versionName: name || `1.1.${code}`,
+          releaseDate,
           controllerUrl,
           agentUrl,
           changelog,
@@ -620,10 +647,14 @@ async function fetchLatestAppReleaseManifest(forceRefresh = false): Promise<AppR
           .split(/\r?\n/)
           .map((l) => l.trim().replace(/^[-*•]\s*/, ''))
           .filter((l) => l && !l.startsWith('#') && !l.startsWith('**'))
-          .slice(0, 5);
+          .slice(0, 6);
+        const releaseDate = formatReleaseDateId(
+          typeof release.published_at === 'string' ? release.published_at : null
+        );
         const payload: AppReleaseManifestPayload = {
           versionCode: parsedCode > 0 ? parsedCode : 101,
           versionName: parsedName || `1.1.${parsedCode}`,
+          releaseDate,
           controllerUrl,
           agentUrl,
           changelog: lines,
@@ -1935,7 +1966,7 @@ async function startServer(): Promise<void> {
         details: `Pengguna '${matchedUser.name}' (${matchedUser.role}) ditolak masuk ke panel admin web`,
       });
       res.status(403).json({
-        error: 'Halaman web ini hanya untuk Admin pemilik. Gunakan aplikasi NEXUS REMOTE di Android untuk masuk dengan PIN Anda.',
+        error: 'Halaman web ini hanya untuk Admin pemilik. Gunakan aplikasi GHOSTECK REMOTE (Distrax) di Android untuk masuk dengan PIN Anda.',
       });
       return;
     }
@@ -4557,7 +4588,7 @@ async function startServer(): Promise<void> {
       deviceId: null,
       deviceName: null,
       action: 'BACKEND_DEPLOY_SYNCED',
-      target: 'Wispbyte Server',
+      target: 'SERVER GHOSTECK (Wispbyte)',
       status: 'success',
       details: `Admin menandai file backend & website (hash ${snapshot.filesHash.slice(0, 12)}) sudah diperbarui di server`,
     });
@@ -4842,9 +4873,10 @@ async function startServer(): Promise<void> {
 
         if (needPackageJson) {
           const wispbytePkg = {
-            name: 'nexus-remote-wispbyte',
+            name: 'server-ghosteck',
             version: '1.0.0',
             private: true,
+            description: 'SERVER GHOSTECK — Backend GHOSTECK Distrax (Wispbyte)',
             type: 'module',
             main: 'index.js',
             scripts: {
@@ -4870,22 +4902,22 @@ async function startServer(): Promise<void> {
         const exportedAt = new Date().toISOString();
         const guideTxt = isDelta
           ? [
-              'NEXUS REMOTE - PAKET PEMBARUAN DELTA WISPBYTE',
-              '===============================================',
+              'SERVER GHOSTECK (GHOSTECK DISTRAX) - PAKET PEMBARUAN DELTA WISPBYTE',
+              '===================================================================',
               `Mode: HANYA FILE YANG BERUBAH (${includedFiles.join(', ')})`,
               'File lain yang tidak berubah sengaja tidak disertakan agar upload cepat.',
               '',
-              'Langkah update di Wispbyte:',
+              'Langkah update di SERVER GHOSTECK (Wispbyte):',
               '1. Buka panel Wispbyte -> File Manager (/home/container/).',
               '2. Upload & Extract/Timpa file dari ZIP ini ke /home/container/.',
-              '3. Restart server Wispbyte jika index.js atau package.json diperbarui.',
+              '3. Restart SERVER GHOSTECK jika index.js atau package.json diperbarui.',
               '',
             ].join('\n')
           : [
-              'NEXUS REMOTE - PANDUAN UPLOAD LENGKAP KE WISPBYTE',
-              '==================================================',
-              '1. Buka panel Wispbyte Anda -> Data & Cadangan (File Manager).',
-              '2. Upload file nexus-wispbyte-deploy.zip ke folder utama (/home/container/).',
+              'SERVER GHOSTECK (GHOSTECK DISTRAX) - PANDUAN UPLOAD LENGKAP KE WISPBYTE',
+              '=======================================================================',
+              '1. Buka panel SERVER GHOSTECK di Wispbyte -> Data & Cadangan (File Manager).',
+              '2. Upload file server-ghosteck-deploy.zip ke folder utama (/home/container/).',
               '3. Klik file ZIP tersebut lalu pilih Extract / Unarchive agar file berada di /home/container/.',
               '4. Pastikan Docker Image adalah nodejs_22 dan Startup menunjuk ke index.js.',
               '5. Klik Start / Mulai pada panel Wispbyte.',
@@ -4893,6 +4925,8 @@ async function startServer(): Promise<void> {
             ].join('\n');
 
         const wispbyteBuildMeta = {
+          serverName: 'SERVER GHOSTECK',
+          brand: 'GHOSTECK Distrax',
           backendVersion: snapshot.backendVersion,
           buildHash: snapshot.filesHash,
           exportedAt,
@@ -4904,7 +4938,7 @@ async function startServer(): Promise<void> {
         zip.file('BACA-SAYA-WISPBYTE.txt', guideTxt);
 
         const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-        const filename = isDelta ? 'nexus-wispbyte-update-delta.zip' : 'nexus-wispbyte-deploy.zip';
+        const filename = isDelta ? 'server-ghosteck-update-delta.zip' : 'server-ghosteck-deploy.zip';
         const data: CachedWispbyteZip = {
           cacheKey,
           buffer,
@@ -6313,11 +6347,11 @@ async function startServer(): Promise<void> {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`NEXUS REMOTE server listening on http://0.0.0.0:${PORT}`);
+    console.log(`SERVER GHOSTECK (GHOSTECK Distrax) listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start NEXUS REMOTE server:', err);
+  console.error('Failed to start SERVER GHOSTECK:', err);
   process.exit(1);
 });

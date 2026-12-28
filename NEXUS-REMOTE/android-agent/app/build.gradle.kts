@@ -21,9 +21,11 @@ android {
             ?: "https://your-nexus-server.example.com"
         val updateManifestUrl = System.getenv("NEXUS_UPDATE_MANIFEST_URL")?.trim()?.takeIf { it.isNotBlank() }
             ?: "https://github.com/Gunmnggda/NEXUS-REMOTE/releases/download/latest/version.json"
+        val ciReleaseDate = System.getenv("NEXUS_RELEASE_DATE")?.trim()?.takeIf { it.isNotBlank() }
+            ?: "28 Des 2026"
         buildConfigField("String", "NEXUS_BASE_URL", "\"$nexusBaseUrl\"")
         buildConfigField("String", "NEXUS_UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
-        buildConfigField("String", "RELEASE_DATE", "\"13 Juli 2026\"")
+        buildConfigField("String", "RELEASE_DATE", "\"$ciReleaseDate\"")
     }
 
     signingConfigs {

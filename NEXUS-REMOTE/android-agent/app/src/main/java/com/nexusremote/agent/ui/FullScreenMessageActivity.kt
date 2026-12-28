@@ -20,7 +20,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,7 +156,7 @@ class FullScreenMessageActivity : ComponentActivity() {
     private lateinit var store: AgentSecureStore
     private var titleState = mutableStateOf("Pesan Penting")
     private var bodyState = mutableStateOf("")
-    private var sentByState = mutableStateOf("Pengendali NEXUS")
+    private var sentByState = mutableStateOf("Pengendali GHOSTECK")
     private var endsAtMsState = mutableLongStateOf(0L)
 
     private val dismissReceiver = object : BroadcastReceiver() {
@@ -172,6 +172,13 @@ class FullScreenMessageActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         store = AgentSecureStore(applicationContext)
         readExtras(intent)
+        val initialEnds = endsAtMsState.longValue
+        val alreadyExpired = initialEnds > 0L && initialEnds <= System.currentTimeMillis()
+        if (alreadyExpired) {
+            store.clearActiveFullscreenMessage()
+            finishAndHandoffIfCustomLock()
+            return
+        }
         if (bodyState.value.isBlank() && !store.isFullscreenMessageActive()) {
             finishAndRemoveTask()
             return
@@ -198,6 +205,11 @@ class FullScreenMessageActivity : ComponentActivity() {
                 endsAtMs = endsAtMsState.longValue,
                 onVerifyEmergencyPin = { pin -> store.verifyEmergencyPinOffline(pin) },
                 onAutoExpire = {
+                    val activeEnds = store.getActiveFullscreenMessageEndsAtMs()
+                    val thisEnds = endsAtMsState.longValue
+                    if (thisEnds > 0L && activeEnds != thisEnds) {
+                        return@FullScreenMessageView
+                    }
                     store.clearActiveFullscreenMessage()
                     NexusForegroundService.notifyFullscreenMessageDismissed(applicationContext)
                     finishAndHandoffIfCustomLock()
@@ -260,10 +272,26 @@ class FullScreenMessageActivity : ComponentActivity() {
         }, 160L)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyFullscreenFlags()
+        } else if (!isFinishingIntentionally && !isFinishing && store.isFullscreenMessageActive()) {
+            applyFullscreenFlags()
+            relaunchHandler.postDelayed({
+                if (!isFinishingIntentionally && !isFinishing && store.isFullscreenMessageActive()) {
+                    applyFullscreenFlags()
+                }
+            }, 120L)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        isFinishingIntentionally = false
         readExtras(intent)
+        applyFullscreenFlags()
     }
 
     override fun onDestroy() {
@@ -278,7 +306,7 @@ class FullScreenMessageActivity : ComponentActivity() {
         if (extraBody.isNotBlank()) {
             titleState.value = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Pesan Penting"
             bodyState.value = extraBody
-            sentByState.value = intent?.getStringExtra(EXTRA_SENT_BY)?.takeIf { it.isNotBlank() } ?: "Pengendali NEXUS"
+            sentByState.value = intent?.getStringExtra(EXTRA_SENT_BY)?.takeIf { it.isNotBlank() } ?: "Pengendali GHOSTECK"
             endsAtMsState.longValue = intent?.getLongExtra(EXTRA_ENDS_AT_MS, 0L) ?: 0L
         } else if (store.isFullscreenMessageActive()) {
             titleState.value = store.getActiveFullscreenMessageTitle()
@@ -534,6 +562,7 @@ private fun FullScreenMessageView(
                         softWrap = false,
                         color = Color(0xFFFFD6D6).copy(alpha = alphaNow * 0.35f),
                         modifier = Modifier
+                            .wrapContentWidth(unbounded = true)
                             .offset { IntOffset((offsetX + 5f).roundToInt(), (offsetY + 4f).roundToInt()) }
                             .graphicsLayer {
                                 rotationZ = rot
@@ -553,6 +582,7 @@ private fun FullScreenMessageView(
                     softWrap = false,
                     color = item.color.copy(alpha = alphaNow),
                     modifier = Modifier
+                        .wrapContentWidth(unbounded = true)
                         .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                         .graphicsLayer {
                             rotationZ = rot

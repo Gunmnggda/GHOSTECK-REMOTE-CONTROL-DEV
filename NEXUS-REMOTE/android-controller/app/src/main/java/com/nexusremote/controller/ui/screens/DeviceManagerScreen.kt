@@ -182,7 +182,7 @@ fun DeviceManagerScreen(
                         Text("Cabut Akses Perangkat?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NexusColors.TextPrimary)
                     }
                     Text(
-                        text = "Kredensial untuk ${target.name} (${target.model}) akan dihapus dan sesi NEXUS akan dihentikan.",
+                        text = "Kredensial untuk ${target.name} (${target.model}) akan dihapus dan sesi GHOSTECK akan dihentikan.",
                         fontSize = 13.sp,
                         color = NexusColors.TextMuted
                     )
@@ -351,14 +351,14 @@ fun DeviceManagerScreen(
                 // ── Feature #2: Undangan Otomatis + Options + History ──
                 item {
                     fun shareInvite(inv: InviteSession) {
-                        val shareText = "Buka tautan ini di HP target untuk memasang & menghubungkan NEXUS Agent otomatis ke akun ${inv.ownerName}:\n${inv.joinUrl}\n\nKode cadangan: ${inv.code}"
+                        val shareText = "Buka tautan ini di HP target untuk memasang & menghubungkan GHOSTECK (Distrax) otomatis ke akun ${inv.ownerName}:\n${inv.joinUrl}\n\nKode cadangan: ${inv.code}"
                         val sendIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Undangan NEXUS Agent")
+                            putExtra(Intent.EXTRA_SUBJECT, "Undangan GHOSTECK (Distrax)")
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
                         runCatching {
-                            context.startActivity(Intent.createChooser(sendIntent, "Bagikan Tautan Undangan NEXUS"))
+                            context.startActivity(Intent.createChooser(sendIntent, "Bagikan Tautan Undangan GHOSTECK"))
                         }
                     }
                     fun copyText(label: String, value: String, toastMsg: String) {
@@ -464,7 +464,7 @@ fun DeviceManagerScreen(
                                 }
                                 if (activeInvite != null) {
                                     OutlinedButton(
-                                        onClick = { copyText("NEXUS Join URL", activeInvite.joinUrl, "Tautan undangan disalin") },
+                                        onClick = { copyText("GHOSTECK Join URL", activeInvite.joinUrl, "Tautan undangan disalin") },
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(40.dp),
@@ -553,7 +553,7 @@ fun DeviceManagerScreen(
                                                 }
                                                 if (inv.status == "active") {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        TextButton(onClick = { copyText("NEXUS Join URL", inv.joinUrl, "Tautan disalin") }) {
+                                                        TextButton(onClick = { copyText("GHOSTECK Join URL", inv.joinUrl, "Tautan disalin") }) {
                                                             Text("Salin", fontSize = 11.sp, color = NexusColors.CyanAccent)
                                                         }
                                                         TextButton(onClick = { onRevokeInvite(inv.code) }) {
@@ -574,7 +574,7 @@ fun DeviceManagerScreen(
                 item {
                     fun copyPin(pin: String) {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-                        cm.setPrimaryClip(ClipData.newPlainText("NEXUS PIN", pin))
+                        cm.setPrimaryClip(ClipData.newPlainText("GHOSTECK PIN", pin))
                         Toast.makeText(context, "Kode pairing $pin disalin", Toast.LENGTH_SHORT).show()
                     }
 
@@ -688,13 +688,13 @@ fun DeviceManagerScreen(
                                             ) {
                                                 Image(
                                                     bitmap = qrBitmap.asImageBitmap(),
-                                                    contentDescription = "Kode QR Pemasangan NEXUS",
+                                                    contentDescription = "Kode QR Pemasangan GHOSTECK",
                                                     modifier = Modifier.size(185.dp)
                                                 )
                                             }
                                         }
                                         Text(
-                                            text = "Berlaku 5 menit · Pindai dari aplikasi NEXUS Agent",
+                                            text = "Berlaku 5 menit · Pindai dari aplikasi GHOSTECK",
                                             fontSize = 11.sp,
                                             color = NexusColors.TextMuted
                                         )
@@ -785,7 +785,7 @@ fun DeviceManagerScreen(
                                             color = NexusColors.CyanAccent
                                         )
                                         Text(
-                                            text = "Berlaku 5 menit · Masukkan di aplikasi NEXUS Agent",
+                                            text = "Berlaku 5 menit · Masukkan di aplikasi GHOSTECK",
                                             fontSize = 11.sp,
                                             color = NexusColors.TextMuted
                                         )
@@ -1079,7 +1079,7 @@ fun DeviceManagerScreen(
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "NEXUS REMOTE · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
+                        text = "GHOSTECK REMOTE · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Rilis ${BuildConfig.RELEASE_DATE}",
                         fontSize = 11.sp,
                         color = NexusColors.TextMuted
                     )

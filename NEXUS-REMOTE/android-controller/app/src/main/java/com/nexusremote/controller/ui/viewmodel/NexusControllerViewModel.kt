@@ -158,16 +158,19 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         checkForUpdates(autoDownload = false, forceShowOverlay = false, isManual = false)
         viewModelScope.launch {
             UpdateInstallBus.events.collect { feedback ->
-                updater.clearPendingInstall()
                 if (feedback.success) {
+                    updater.purgeStaleUpdateFiles(forceAll = true)
                     ControllerUpdateDownloadManager.clearReadyState(app.applicationContext)
+                } else {
+                    updater.clearPendingInstall()
                 }
                 _updateState.value = _updateState.value.copy(
+                    available = if (feedback.success) null else _updateState.value.available,
                     downloadingProgress = null,
                     needsInstallPermission = false,
                     readyApk = if (feedback.success) null else _updateState.value.readyApk,
                     readyApkVersionCode = if (feedback.success) null else _updateState.value.readyApkVersionCode,
-                    showOverlay = if (feedback.success) false else (_updateState.value.available != null),
+                    showOverlay = if (feedback.success || feedback.cancelled) false else (_updateState.value.available != null),
                     statusText = feedback.message
                 )
             }
@@ -175,6 +178,11 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             ControllerUpdateDownloadManager.state.collect { bg ->
                 if (bg.info == null && !bg.isDownloading && bg.updateTick == 0L) return@collect
+                if (bg.info != null && !updater.isNewerVersion(bg.info.versionCode, bg.info.versionName)) {
+                    updater.purgeStaleUpdateFiles(forceAll = true)
+                    ControllerUpdateDownloadManager.clearReadyState(app.applicationContext)
+                    return@collect
+                }
                 if (bg.isDownloading) {
                     _updateState.value = _updateState.value.copy(
                         available = bg.info ?: _updateState.value.available,
@@ -415,9 +423,15 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
             updater.checkForUpdate(_serverBaseUrl.value)
                 .onSuccess { info ->
                     if (info == null) {
+                        updater.purgeStaleUpdateFiles(forceAll = true)
+                        ControllerUpdateDownloadManager.clearReadyState(getApplication())
                         _updateState.value = _updateState.value.copy(
                             checking = false,
                             available = null,
+                            downloadingProgress = null,
+                            readyApk = null,
+                            readyApkVersionCode = null,
+                            needsInstallPermission = false,
                             showOverlay = false,
                             statusText = if (isManual && !autoDownload) {
                                 "Aplikasi sudah memakai versi terbaru (v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE})."
@@ -490,7 +504,7 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
             _updateState.value = _updateState.value.copy(
                 needsInstallPermission = true,
                 showOverlay = true,
-                statusText = "Izinkan 'Pasang aplikasi tidak dikenal' agar NEXUS REMOTE bisa memperbarui otomatis."
+                statusText = "Izinkan 'Pasang aplikasi tidak dikenal' agar GHOSTECK REMOTE bisa memperbarui otomatis."
             )
             return
         }
@@ -569,7 +583,7 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Aktivitas NEXUS REMOTE",
+                "Aktivitas GHOSTECK REMOTE",
                 NotificationManager.IMPORTANCE_DEFAULT
             )
             nm.createNotificationChannel(channel)

@@ -224,7 +224,7 @@ fun AgentWelcomeDoorScreen(onDoorOpened: () -> Unit) {
                 dispatchFinish()
             }
             .semantics {
-                contentDescription = "Halaman pembuka animasi mata NEXUS Agent dengan audio asli. Ketuk layar untuk masuk."
+                contentDescription = "Halaman pembuka animasi mata GHOSTECK (Distrax) dengan audio asli. Ketuk layar untuk masuk."
             },
         contentAlignment = Alignment.Center,
     ) {

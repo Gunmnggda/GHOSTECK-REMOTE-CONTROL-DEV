@@ -208,7 +208,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                   ONE PUNCH!
                 </div>
                 <div className="font-display text-lg sm:text-2xl font-black italic tracking-wider text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] mt-1">
-                  NEXUS ADMIN
+                  GHOSTECK · Distrax
                 </div>
               </div>
               <img
@@ -232,7 +232,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 CRIMSON SILK
               </div>
               <div className="font-display text-lg sm:text-2xl font-black italic tracking-wider text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] mt-1">
-                NEXUS ADMIN
+                GHOSTECK · Distrax
               </div>
             </div>
           ) : (
@@ -241,7 +241,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <Crown className="w-5 h-5" />
               </div>
               <div className="font-display text-lg sm:text-2xl font-black italic tracking-wider text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-                NEXUS ADMIN
+                SERVER GHOSTECK
               </div>
             </div>
           )}
@@ -258,7 +258,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <span>Edisi Komik Kertas</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black italic tracking-tight text-[#111111]">
-                NEXUS REMOTE
+                GHOSTECK REMOTE
               </h2>
               <p className="text-xs sm:text-sm text-[#2E2720] max-w-xl leading-relaxed">
                 Seluruh panel dasbor, tombol, border tinta, dan tipografi otomatis berubah menjadi gaya halaman komik kertas vintage.
@@ -297,7 +297,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               <span>Pusat Backend & Analitik Pengguna</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-              Statistik Penggunaan & Pengelolaan Akun NEXUS
+              Statistik Penggunaan & Pengelolaan Akun GHOSTECK Distrax
             </h2>
             <p className="text-xs sm:text-sm text-zinc-300/90 leading-relaxed">
               Pantau pengguna yang mendaftar dari aplikasi Android, grafik aktivitas harian, sesi aktif, dan status perangkat terhubung secara real-time.

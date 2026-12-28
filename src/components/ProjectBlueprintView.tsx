@@ -257,8 +257,8 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
                 )}
                 <h3 className="text-sm font-semibold text-white">
                   {backendUpdate.needsUpdate
-                    ? 'Pemberitahuan: File Backend Website Perlu Diperbarui di Server'
-                    : 'Status Backend & Website Wispbyte Terbaru'}
+                    ? 'Pemberitahuan: File SERVER GHOSTECK (Wispbyte) Perlu Diperbarui di Server'
+                    : 'Status Backend & Website SERVER GHOSTECK (Wispbyte) Terbaru'}
                 </h3>
               </div>
               <p className="text-xs text-zinc-200/90">{backendUpdate.message}</p>
@@ -358,11 +358,11 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
         <div className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Paket Deploy Wispbyte Server</h2>
+              <h2 className="text-base font-semibold text-white">Paket Deploy SERVER GHOSTECK (Wispbyte)</h2>
               <p className="text-xs text-zinc-300/85 mt-1 leading-relaxed">
                 {backendUpdate?.needsUpdate
-                  ? `Tersedia pembaruan untuk server Wispbyte (${backendUpdate.wispbyteArtifactsToReplace.join(', ') || 'index.js, dist/'}). Unduh ZIP asli di bawah, upload & ekstrak ke /home/container/, lalu tekan "Tandai Sudah Diupload".`
-                  : 'Status saat ini sudah sinkron, namun Anda tetap dapat mengunduh ulang paket lengkap Wispbyte (.zip) kapan saja.'}
+                  ? `Tersedia pembaruan untuk SERVER GHOSTECK di Wispbyte (${backendUpdate.wispbyteArtifactsToReplace.join(', ') || 'index.js, dist/'}). Unduh ZIP asli di bawah, upload & ekstrak ke /home/container/, lalu tekan "Tandai Sudah Diupload".`
+                  : 'Status saat ini sudah sinkron, namun Anda tetap dapat mengunduh ulang paket lengkap SERVER GHOSTECK (.zip) kapan saja.'}
               </p>
               {preloadingWispbyte && !preloadedFullZip && (
                 <p className="text-[11px] text-amber-200/90 mt-1">

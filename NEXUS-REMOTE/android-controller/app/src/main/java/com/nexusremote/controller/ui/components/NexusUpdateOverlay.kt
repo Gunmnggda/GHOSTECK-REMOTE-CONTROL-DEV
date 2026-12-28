@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -80,16 +81,11 @@ fun NexusUpdateOverlayDialog(
 ) {
     val info = updateState.available ?: return
     val changelog = remember(info.changelogItems, info.releaseNotes) {
-        if (info.changelogItems.isNotEmpty()) {
-            info.changelogItems
+        val cleaned = info.changelogItems.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleaned.isNotEmpty()) {
+            cleaned
         } else {
-            listOf(
-                "Peningkatan performa aplikasi.",
-                "Perbaikan bug dan error.",
-                "Optimalisasi tampilan & Live Screen.",
-                "Peningkatan stabilitas sistem.",
-                "Pembaruan fitur keamanan terbaru."
-            )
+            listOf("Perbaikan bug dan pembaruan pada versi terbaru.")
         }
     }
 
@@ -433,28 +429,53 @@ fun NexusUpdateOverlayDialog(
 
                                 Text(
                                     text = "Versi baru tersedia",
-                                    fontSize = 20.sp,
+                                    fontSize = 16.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = accentMain
+                                    color = accentMain,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
-                            if (!isDownloading) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(closeChipBg)
-                                        .border(1.dp, closeChipBorder, CircleShape)
-                                        .clickable(onClick = onDismiss),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Nanti",
-                                        tint = if (isManga) Color(0xFF111111) else Color(0xFFE4E4E7),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (info.releaseDate.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(closeChipBg)
+                                            .border(1.dp, closeChipBorder, RoundedCornerShape(999.dp))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Rilis ${info.releaseDate}",
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isManga) Color(0xFF111111) else accentMain.copy(alpha = 0.95f),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                if (!isDownloading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(closeChipBg)
+                                            .border(1.dp, closeChipBorder, CircleShape)
+                                            .clickable(onClick = onDismiss),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Nanti",
+                                            tint = if (isManga) Color(0xFF111111) else Color(0xFFE4E4E7),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -458,7 +458,7 @@ class NexusRestClient(rawBaseUrl: String) {
     suspend fun stopLiveSession(
         token: String,
         sessionId: String,
-        reason: String = "Dihentikan dari NEXUS REMOTE"
+        reason: String = "Dihentikan dari GHOSTECK REMOTE"
     ): Result<Unit> {
         val payload = JSONObject()
             .put("reason", reason)
@@ -819,7 +819,7 @@ class NexusRestClient(rawBaseUrl: String) {
 
     private fun parseInvite(json: JSONObject) = InviteSession(
         code = json.optString("code"),
-        ownerName = json.optString("ownerName", "NEXUS REMOTE"),
+        ownerName = json.optString("ownerName", "GHOSTECK REMOTE"),
         joinUrl = json.optString("joinUrl"),
         deepLinkUrl = json.optString("deepLinkUrl"),
         clipboardPayload = json.optString("clipboardPayload"),

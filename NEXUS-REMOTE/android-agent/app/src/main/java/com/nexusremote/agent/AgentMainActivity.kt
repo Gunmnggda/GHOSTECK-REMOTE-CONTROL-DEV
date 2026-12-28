@@ -343,7 +343,7 @@ private enum class AgentBackgroundStyle(
     KACA_BIRU_ROBOT(
         key = "KACA_BIRU_ROBOT",
         label = "Kaca Biru",
-        subtitle = "Kaca cair biru menyala & maskot robot NEXUS mengambang",
+        subtitle = "Kaca cair biru menyala & maskot robot GHOSTECK mengambang",
         isPureClear = false,
         isAnimeDark = false,
         isCobaltLiquid = true,
@@ -876,7 +876,7 @@ private enum class UpfrontPermStep(val title: String, val subtitle: String, val 
         1
     ),
     ACCESSIBILITY(
-        "Aksesibilitas NEXUS",
+        "Aksesibilitas GHOSTECK",
         "Inti pengunci aplikasi dan kendali jarak jauh.",
         2
     ),
@@ -1096,9 +1096,22 @@ class AgentMainActivity : ComponentActivity() {
                 var updateStatusText by remember { mutableStateOf<String?>(null) }
                 var showUpdateOverlay by remember { mutableStateOf(false) }
                 var autoPromptedVersionCode by remember { mutableStateOf<Int?>(null) }
+                var sessionPromptedInstallCode by remember { mutableStateOf<Int?>(null) }
                 var lastUpdateCheckAtMs by remember { mutableLongStateOf(0L) }
 
                 fun triggerInstallApk(apk: File, info: AgentUpdateInfo) {
+                    val apkVer = updater.getApkVersionCode(apk)
+                    if (!updater.isNewerVersion(info.versionCode, info.versionName) || (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong())) {
+                        updater.purgeStaleUpdateFiles(forceAll = true)
+                        AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                        availableUpdate = null
+                        readyUpdateApk = null
+                        readyUpdateVersionCode = null
+                        needsInstallPermission = false
+                        showUpdateOverlay = false
+                        updateStatusText = "GHOSTECK sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE})."
+                        return
+                    }
                     if (!updater.canInstallPackages()) {
                         updater.savePendingInstall(apk, info, waitingPermission = true)
                         needsInstallPermission = true
@@ -1106,6 +1119,7 @@ class AgentMainActivity : ComponentActivity() {
                         updateStatusText = "Pembaruan v${info.versionName} siap. Izinkan pemasangan aplikasi dari sumber ini lalu kembali."
                         return
                     }
+                    sessionPromptedInstallCode = info.versionCode
                     updater.savePendingInstall(apk, info, waitingPermission = false)
                     needsInstallPermission = false
                     updateStatusText = "Menyiapkan pemasangan v${info.versionName}..."
@@ -1122,15 +1136,33 @@ class AgentMainActivity : ComponentActivity() {
                 }
 
                 fun startDownloadAndInstall(info: AgentUpdateInfo, autoLaunch: Boolean = true) {
+                    if (!updater.isNewerVersion(info.versionCode, info.versionName)) {
+                        updater.purgeStaleUpdateFiles(forceAll = true)
+                        AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                        availableUpdate = null
+                        readyUpdateApk = null
+                        readyUpdateVersionCode = null
+                        updateDownloadPct = null
+                        needsInstallPermission = false
+                        showUpdateOverlay = false
+                        return
+                    }
                     val existing = readyUpdateApk
                     if (existing != null &&
                         readyUpdateVersionCode == info.versionCode &&
                         updater.isValidApkArchive(existing)
                     ) {
-                        if (autoLaunch) {
+                        val apkVer = updater.getApkVersionCode(existing)
+                        if (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong()) {
+                            updater.purgeStaleUpdateFiles(forceAll = true)
+                            readyUpdateApk = null
+                            readyUpdateVersionCode = null
+                        } else if (autoLaunch) {
                             triggerInstallApk(existing, info)
+                            return
+                        } else {
+                            return
                         }
-                        return
                     }
                     AgentUpdateDownloadManager.startOrAttach(
                         context = applicationContext,
@@ -1156,14 +1188,21 @@ class AgentMainActivity : ComponentActivity() {
                                 updateChecking = false
                                 availableUpdate = info
                                 if (info == null) {
+                                    updater.purgeStaleUpdateFiles(forceAll = true)
+                                    AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                                    readyUpdateApk = null
+                                    readyUpdateVersionCode = null
+                                    updateDownloadPct = null
+                                    needsInstallPermission = false
                                     showUpdateOverlay = false
                                     if (isManual && !autoDownload) {
-                                        updateStatusText = "NEXUS sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE})."
+                                        updateStatusText = "GHOSTECK sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE})."
                                     }
                                 } else {
                                     updateStatusText = "Versi baru v${info.versionName} (Build ${info.versionCode}) tersedia"
                                     if (autoDownload) {
-                                        startDownloadAndInstall(info, autoLaunch = true)
+                                        val canAutoLaunch = forceShowOverlay || isManual || sessionPromptedInstallCode != info.versionCode
+                                        startDownloadAndInstall(info, autoLaunch = canAutoLaunch)
                                     } else {
                                         val shouldPrompt = forceShowOverlay || isManual || autoPromptedVersionCode != info.versionCode
                                         if (shouldPrompt) {
@@ -1196,11 +1235,26 @@ class AgentMainActivity : ComponentActivity() {
                     }
                     val apk = readyUpdateApk
                     val info = availableUpdate
+                    if (apk != null && info != null) {
+                        val apkVer = updater.getApkVersionCode(apk)
+                        if (!updater.isNewerVersion(info.versionCode, info.versionName) || (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong())) {
+                            updater.purgeStaleUpdateFiles(forceAll = true)
+                            AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                            availableUpdate = null
+                            readyUpdateApk = null
+                            readyUpdateVersionCode = null
+                            needsInstallPermission = false
+                            showUpdateOverlay = false
+                            return
+                        }
+                    }
                     if (apk != null && info != null && (needsInstallPermission || pending != null)) {
                         if (updater.canInstallPackages() && updater.isValidApkArchive(apk)) {
-                            needsInstallPermission = false
-                            updater.savePendingInstall(apk, info, waitingPermission = false)
-                            triggerInstallApk(apk, info)
+                            if (sessionPromptedInstallCode != info.versionCode) {
+                                needsInstallPermission = false
+                                updater.savePendingInstall(apk, info, waitingPermission = false)
+                                triggerInstallApk(apk, info)
+                            }
                         } else {
                             needsInstallPermission = true
                             showUpdateOverlay = true
@@ -1531,7 +1585,7 @@ class AgentMainActivity : ComponentActivity() {
                                 httpClient.newCall(req).execute().use { r ->
                                     val raw = r.body?.string().orEmpty().trim()
                                     if (raw.startsWith("<")) {
-                                        throw IllegalStateException("Respons server bukan format API NEXUS")
+                                        throw IllegalStateException("Respons server bukan format API SERVER GHOSTECK")
                                     }
                                     val json = if (raw.startsWith("{")) JSONObject(raw) else JSONObject()
                                     Triple(r.isSuccessful, r.code, json)
@@ -1557,7 +1611,7 @@ class AgentMainActivity : ComponentActivity() {
                         val newDeviceId = json.optString("deviceId")
                         val newToken = json.optString("agentToken")
                         val resolvedServer = normalizeServerUrl(json.optString("serverBaseUrl").ifBlank { cleanUrl })
-                        val ownerName = json.optString("ownerName").ifBlank { "NEXUS REMOTE" }
+                        val ownerName = json.optString("ownerName").ifBlank { "GHOSTECK REMOTE" }
                         if (newDeviceId.isBlank() || newToken.isBlank()) {
                             status = "Respons undangan tidak lengkap dari server"
                             return@launch
@@ -1630,8 +1684,9 @@ class AgentMainActivity : ComponentActivity() {
                         AgentUpdateInstallBus.events.collect { feedback ->
                             updateStatusText = feedback.message
                             if (feedback.success) {
-                                updater.clearPendingInstall()
+                                updater.purgeStaleUpdateFiles(forceAll = true)
                                 AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                                availableUpdate = null
                                 readyUpdateApk = null
                                 readyUpdateVersionCode = null
                                 needsInstallPermission = false
@@ -1643,6 +1698,11 @@ class AgentMainActivity : ComponentActivity() {
                     }
                     launch {
                         AgentUpdateDownloadManager.state.collect { bg ->
+                            if (bg.info != null && !updater.isNewerVersion(bg.info.versionCode, bg.info.versionName)) {
+                                updater.purgeStaleUpdateFiles(forceAll = true)
+                                AgentUpdateDownloadManager.clearReadyState(applicationContext)
+                                return@collect
+                            }
                             if (bg.info != null) {
                                 availableUpdate = bg.info
                             }
@@ -2303,7 +2363,7 @@ class AgentMainActivity : ComponentActivity() {
                                     }
                                     Column {
                                         Text(
-                                            text = "NEXUS · ${activeTab.label}",
+                                            text = "GHOSTECK · ${activeTab.label}",
                                             fontSize = if (compactScreen) 15.sp else 17.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = AgentPalette.TextPrimary,
@@ -2477,7 +2537,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                         )
                                                                     }
                                                                     Text(
-                                                                        text = "NEXUS REMOTE",
+                                                                        text = "GHOSTECK · Distrax",
                                                                         fontSize = 19.sp,
                                                                         fontWeight = FontWeight.Black,
                                                                         fontStyle = FontStyle.Italic,
@@ -2528,7 +2588,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     )
                                                                 }
                                                                 Text(
-                                                                    text = "NEXUS\nAGEN",
+                                                                    text = "GHOSTECK\nDISTRAX",
                                                                     fontSize = 14.sp,
                                                                     lineHeight = 14.sp,
                                                                     fontWeight = FontWeight.Black,
@@ -2614,7 +2674,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                                                             ) {
                                                                 Text(
-                                                                    text = "CRIMSON SILK · NEXUS",
+                                                                    text = "CRIMSON SILK · GHOSTECK",
                                                                     fontSize = 10.sp,
                                                                     fontWeight = FontWeight.Bold,
                                                                     letterSpacing = 0.6.sp,
@@ -2770,7 +2830,7 @@ class AgentMainActivity : ComponentActivity() {
                                                             }
                                                         }
                                                         Button(
-                                                            onClick = { NexusScreenShareService.stopActiveShare(applicationContext, "Dihentikan dari beranda NEXUS") },
+                                                            onClick = { NexusScreenShareService.stopActiveShare(applicationContext, "Dihentikan dari beranda GHOSTECK") },
                                                             modifier = Modifier.weight(1f).height(42.dp),
                                                             shape = RoundedCornerShape(12.dp),
                                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -2973,7 +3033,7 @@ class AgentMainActivity : ComponentActivity() {
                                                         OutlinedButton(
                                                             onClick = {
                                                                 val opts = ScanOptions().apply {
-                                                                    setPrompt("Pindai Kode QR dari NEXUS REMOTE")
+                                                                    setPrompt("Pindai Kode QR dari GHOSTECK REMOTE")
                                                                     setBeepEnabled(false)
                                                                 }
                                                                 qrLauncher.launch(opts)
@@ -3124,7 +3184,7 @@ class AgentMainActivity : ComponentActivity() {
                                                                     }
                                                                     return@launch
                                                                 }
-                                                                status = "Menunggu persetujuan di NEXUS REMOTE..."
+                                                                status = "Menunggu persetujuan di GHOSTECK REMOTE..."
                                                                 repeat(60) {
                                                                     delay(2000)
                                                                     val poll = runCatching {
@@ -3272,7 +3332,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     }
                                                     Text(
                                                         text = if (accessibilityInSettings) {
-                                                            "Sakelar Aksesibilitas terlihat aktif di Setelan, namun layanan sistem belum merespons. Matikan lalu aktifkan ulang 'NEXUS Penjaga Kunci Aplikasi'."
+                                                            "Sakelar Aksesibilitas terlihat aktif di Setelan, namun layanan sistem belum merespons. Matikan lalu aktifkan ulang 'GHOSTECK Penjaga Kunci Aplikasi'."
                                                         } else {
                                                             "Aktifkan Layanan Aksesibilitas agar setiap aplikasi terkunci yang dibuka langsung ditutup otomatis."
                                                         },
@@ -3285,7 +3345,7 @@ class AgentMainActivity : ComponentActivity() {
                                             AgentGlassCard(cardPadding = cardPad) {
                                                 Text("Izin Agen Sekali Saja & Latar Belakang", fontWeight = FontWeight.Bold, color = AgentPalette.TextPrimary, fontSize = 15.sp)
                                                 Text(
-                                                    "Aktifkan izin inti di bawah cukup 1 kali saja. Setelah aktif, NEXUS berjalan terus di latar belakang tanpa meminta izin berulang.",
+                                                    "Aktifkan izin inti di bawah cukup 1 kali saja. Setelah aktif, GHOSTECK berjalan terus di latar belakang tanpa meminta izin berulang.",
                                                     fontSize = 11.sp,
                                                     color = AgentPalette.TextMuted
                                                 )
@@ -3336,7 +3396,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     priorityColor = AgentPalette.RoseAlert,
                                                     granted = accessibilityReady,
                                                     description = "Mendeteksi saat aplikasi terkunci dibuka lalu langsung mengembalikannya ke layar utama dan menutup prosesnya otomatis.",
-                                                    howToEnable = "Ketuk tombol -> Aplikasi Terpasang / Unduhan -> NEXUS Penjaga Kunci Aplikasi -> Aktifkan.",
+                                                    howToEnable = "Ketuk tombol -> Aplikasi Terpasang / Unduhan -> GHOSTECK Penjaga Kunci Aplikasi -> Aktifkan.",
                                                     actionLabel = if (accessibilityReady) "Cek Setelan Aksesibilitas" else "Aktifkan Aksesibilitas",
                                                     onAction = { accessibilitySettingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                                                 )
@@ -3347,7 +3407,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     priorityLabel = "WAJIB LATAR",
                                                     priorityColor = AgentPalette.PrimaryAccent,
                                                     granted = batteryExempted,
-                                                    description = "Membebaskan NEXUS dari penghemat baterai/Doze Android agar selalu terhubung ke NEXUS REMOTE meski aplikasi ditutup.",
+                                                    description = "Membebaskan GHOSTECK dari penghemat baterai/Doze Android agar selalu terhubung ke GHOSTECK REMOTE meski aplikasi ditutup.",
                                                     howToEnable = "Ketuk tombol -> Pilih 'Izinkan' agar sistem tidak menghentikan layanan latar belakang.",
                                                     actionLabel = if (batteryExempted) "Bebas Penghemat Baterai Aktif" else "Izinkan Berjalan di Latar Belakang",
                                                     onAction = { requestBatteryOptimizationExemption() }
@@ -3422,7 +3482,7 @@ class AgentMainActivity : ComponentActivity() {
                                                             )
                                                             putExtra(
                                                                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                                                "Digunakan untuk fitur Kunci Layar jarak jauh dari NEXUS REMOTE."
+                                                                "Digunakan untuk fitur Kunci Layar jarak jauh dari GHOSTECK REMOTE."
                                                             )
                                                         }
                                                         deviceAdminLauncher.launch(intent)
@@ -3436,7 +3496,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     priorityColor = AgentPalette.TextMuted,
                                                     granted = overlayActive,
                                                     description = "Opsional pada mode Force Close otomatis. Tidak wajib kecuali dibutuhkan di tipe perangkat tertentu.",
-                                                    howToEnable = "Ketuk tombol -> Cari NEXUS -> Aktifkan jika diperlukan.",
+                                                    howToEnable = "Ketuk tombol -> Cari GHOSTECK -> Aktifkan jika diperlukan.",
                                                     actionLabel = if (overlayActive) "Izin Overlay Aktif" else "Atur Izin Overlay",
                                                     onAction = {
                                                         overlaySettingsLauncher.launch(
@@ -3455,7 +3515,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     priorityColor = AgentPalette.EmeraldOk,
                                                     granted = usageStatsGranted,
                                                     description = "Diperlukan agar Pengendali dapat membaca durasi waktu layar & aplikasi teratas harian/mingguan.",
-                                                    howToEnable = "Ketuk tombol -> Pilih NEXUS -> Aktifkan 'Izinkan akses penggunaan'.",
+                                                    howToEnable = "Ketuk tombol -> Pilih GHOSTECK -> Aktifkan 'Izinkan akses penggunaan'.",
                                                     actionLabel = if (usageStatsGranted) "Akses Penggunaan Aktif" else "Aktifkan Akses Penggunaan",
                                                     onAction = {
                                                         runCatching {
@@ -3471,7 +3531,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     priorityColor = AgentPalette.EmeraldOk,
                                                     granted = installPermGranted,
                                                     description = "Mengizinkan Agen mengunduh & memasang pembaruan terbaru otomatis lewat Wi-Fi maupun data seluler tanpa konfirmasi berulang.",
-                                                    howToEnable = "Ketuk tombol -> Aktifkan 'Izinkan dari sumber ini' untuk NEXUS.",
+                                                    howToEnable = "Ketuk tombol -> Aktifkan 'Izinkan dari sumber ini' untuk GHOSTECK.",
                                                     actionLabel = if (installPermGranted) "Auto-Update Diizinkan" else "Izinkan Pembaruan Otomatis",
                                                     onAction = {
                                                         updater.openInstallPermissionSettings()
@@ -3548,7 +3608,7 @@ class AgentMainActivity : ComponentActivity() {
                                                 }
                                                 if (lockedPackages.isEmpty()) {
                                                     Text(
-                                                        "Belum ada aplikasi yang dikunci dari NEXUS REMOTE.",
+                                                        "Belum ada aplikasi yang dikunci dari GHOSTECK REMOTE.",
                                                         fontSize = 12.sp,
                                                         color = AgentPalette.TextMuted
                                                     )
@@ -4335,7 +4395,7 @@ class AgentMainActivity : ComponentActivity() {
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = "NEXUS · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                                    text = "GHOSTECK · Distrax · v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = AgentPalette.TextPrimary

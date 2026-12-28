@@ -570,7 +570,7 @@ class NexusForegroundService : Service() {
                 if (msgObj != null) {
                     val mTitle = msgObj.optString("title", "Pesan Penting")
                     val mBody = msgObj.optString("body", "")
-                    val mSentBy = msgObj.optString("sentBy", "Pengendali NEXUS")
+                    val mSentBy = msgObj.optString("sentBy", "Pengendali GHOSTECK")
                     val endsAtStr = msgObj.optString("endsAt", "")
                     val endsAtMs = if (endsAtStr.isNotBlank() && endsAtStr != "null") {
                         runCatching { java.time.Instant.parse(endsAtStr).toEpochMilli() }.getOrDefault(0L)
@@ -600,13 +600,13 @@ class NexusForegroundService : Service() {
                     val cSalt = clObj.optString("pbkdf2Salt")
                     val cHash = clObj.optString("pbkdf2Hash")
                     val cPinLength = clObj.optInt("pinLength", 6).coerceIn(4, 8)
-                    if (pendingCustom != null && (pendingCustom.first.isBlank() || pendingCustom.first == lockId)) {
+                    if (pendingCustom != null && pendingCustom.first.isNotBlank() && pendingCustom.first == lockId) {
                         // Already unlocked locally while offline; notify server instead of re-locking
                         flushOfflineEvents()
                     } else if (cSalt.isNotBlank() && cHash.isNotBlank()) {
                         val cTitle = clObj.optString("title", "Perangkat Terkunci")
                         val cMsg = clObj.optString("message", "Masukkan PIN untuk melanjutkan.")
-                        val cBy = clObj.optString("lockedBy", "Pengendali NEXUS")
+                        val cBy = clObj.optString("lockedBy", "Pengendali GHOSTECK")
                         store.saveCustomLock(lockId, cTitle, cMsg, cBy, cPinLength, cSalt, cHash)
                         if (!store.isFullscreenMessageActive() && !CustomPasswordLockActivity.isShowing) {
                             val launchCtx: Context = NexusAccessibilityService.instance ?: applicationContext
@@ -698,7 +698,7 @@ class NexusForegroundService : Service() {
                     "SHOW_FULLSCREEN_MESSAGE" -> {
                         val mTitle = msg.optString("title", "Pesan Penting")
                         val mBody = msg.optString("body", "")
-                        val mSentBy = msg.optString("sentBy", "Pengendali NEXUS")
+                        val mSentBy = msg.optString("sentBy", "Pengendali GHOSTECK")
                         val endsAtStr = msg.optString("endsAt", "")
                         val endsAtMs = if (endsAtStr.isNotBlank()) {
                             runCatching { java.time.Instant.parse(endsAtStr).toEpochMilli() }.getOrDefault(0L)
@@ -742,7 +742,7 @@ class NexusForegroundService : Service() {
                         val lockId = msg.optString("lockId")
                         val cTitle = msg.optString("title", "Perangkat Terkunci")
                         val cMsg = msg.optString("message", "Masukkan PIN untuk melanjutkan.")
-                        val cBy = msg.optString("lockedBy", "Pengendali NEXUS")
+                        val cBy = msg.optString("lockedBy", "Pengendali GHOSTECK")
                         val cPinLength = msg.optInt("pinLength", 6).coerceIn(4, 8)
                         val cSalt = msg.optString("pbkdf2Salt")
                         val cHash = msg.optString("pbkdf2Hash")
@@ -1283,7 +1283,7 @@ class NexusForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Layanan Sistem NEXUS",
+                "Layanan Sistem GHOSTECK",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
                 setSound(null, null)
@@ -1295,7 +1295,7 @@ class NexusForegroundService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("NEXUS")
+            .setContentTitle("GHOSTECK")
             .setContentText("Layanan aktif")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setPriority(NotificationCompat.PRIORITY_MIN)
