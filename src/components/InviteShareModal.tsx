@@ -177,8 +177,8 @@ export function InviteShareModal({ token, onClose }: InviteShareModalProps) {
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Undangan NEXUS Agent',
-          text: `Buka tautan ini di HP target untuk mengunduh & menghubungkan NEXUS Agent otomatis ke akun ${item.ownerName} (kode: ${item.code})`,
+          title: 'Undangan GHOSTECK',
+          text: `Buka tautan ini di HP target untuk mengunduh & menghubungkan GHOSTECK otomatis ke akun ${item.ownerName} (kode: ${item.code})`,
           url: item.joinUrl,
         });
         return;

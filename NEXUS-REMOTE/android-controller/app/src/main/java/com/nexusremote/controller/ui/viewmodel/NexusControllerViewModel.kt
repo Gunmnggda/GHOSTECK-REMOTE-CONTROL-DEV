@@ -64,7 +64,7 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
     private val updater = NexusAppUpdater(app)
 
     private val initialBaseUrl = NexusRestClient.normalizeBaseUrl(
-        glassStore.loadServerBaseUrl(BuildConfig.NEXUS_BASE_URL)
+        glassStore.loadServerBaseUrl(BuildConfig.GHOSTECK_BASE_URL)
     )
     private val _serverBaseUrl = MutableStateFlow(initialBaseUrl)
     val serverBaseUrl: StateFlow<String> = _serverBaseUrl
@@ -183,16 +183,22 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
                     ControllerUpdateDownloadManager.clearReadyState(app.applicationContext)
                     return@collect
                 }
+                val mergedInfo = when {
+                    bg.info == null -> _updateState.value.available
+                    bg.info.releaseDate.isBlank() && !_updateState.value.available?.releaseDate.isNullOrBlank() ->
+                        bg.info.copy(releaseDate = _updateState.value.available!!.releaseDate)
+                    else -> bg.info
+                }
                 if (bg.isDownloading) {
                     _updateState.value = _updateState.value.copy(
-                        available = bg.info ?: _updateState.value.available,
+                        available = mergedInfo,
                         downloadingProgress = bg.progressPct ?: 0,
                         needsInstallPermission = false,
                         statusText = bg.statusText
                     )
                 } else if (bg.updateTick > 0L) {
                     _updateState.value = _updateState.value.copy(
-                        available = bg.info ?: _updateState.value.available,
+                        available = mergedInfo,
                         downloadingProgress = null,
                         readyApk = bg.readyApk ?: _updateState.value.readyApk,
                         readyApkVersionCode = bg.readyVersionCode ?: _updateState.value.readyApkVersionCode,
@@ -487,6 +493,20 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadAndInstallUpdate(info: AppUpdateInfo? = _updateState.value.available) {
         val target = info ?: return
+        if (!updater.isNewerVersion(target.versionCode, target.versionName)) {
+            updater.purgeStaleUpdateFiles(forceAll = true)
+            ControllerUpdateDownloadManager.clearReadyState(getApplication())
+            _updateState.value = _updateState.value.copy(
+                available = null,
+                downloadingProgress = null,
+                readyApk = null,
+                readyApkVersionCode = null,
+                needsInstallPermission = false,
+                showOverlay = false,
+                statusText = "GHOSTECK REMOTE sudah memakai versi terbaru."
+            )
+            return
+        }
         val existing = _updateState.value.readyApk
         if (existing != null &&
             _updateState.value.readyApkVersionCode == target.versionCode &&
@@ -499,6 +519,21 @@ class NexusControllerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun triggerInstall(file: File, info: AppUpdateInfo) {
+        val apkVer = updater.getApkVersionCode(file)
+        if (!updater.isNewerVersion(info.versionCode, info.versionName) || (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong())) {
+            updater.purgeStaleUpdateFiles(forceAll = true)
+            ControllerUpdateDownloadManager.clearReadyState(getApplication())
+            _updateState.value = _updateState.value.copy(
+                available = null,
+                downloadingProgress = null,
+                readyApk = null,
+                readyApkVersionCode = null,
+                needsInstallPermission = false,
+                showOverlay = false,
+                statusText = "GHOSTECK REMOTE sudah memakai versi terbaru."
+            )
+            return
+        }
         if (!updater.canInstallPackages()) {
             updater.savePendingInstall(file, info, waitingPermission = true)
             _updateState.value = _updateState.value.copy(

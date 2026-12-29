@@ -1,4 +1,4 @@
-name: Build NEXUS REMOTE Release APKs & Backend
+name: Build GHOSTECK DISTRAX Release APKs & Backend
 
 on:
   push:
@@ -83,7 +83,7 @@ jobs:
                 -alias nexusrelease \
                 -storepass nexusreleasepass \
                 -keypass nexusreleasepass \
-                -dname "CN=NEXUS REMOTE, OU=Mobile, O=NEXUS, L=Jakarta, ST=ID, C=ID"
+                -dname "CN=GHOSTECK DISTRAX, OU=Mobile, O=GHOSTECK, L=Jakarta, ST=ID, C=ID"
             fi
             echo "NEXUS_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "NEXUS_KEYSTORE_PASSWORD=nexusreleasepass" >> "$GITHUB_ENV"
@@ -92,7 +92,7 @@ jobs:
           fi
       - name: Build & Verifikasi Release APK (Controller)
         env:
-          NEXUS_BASE_URL: ${{ vars.NEXUS_BASE_URL }}
+          GHOSTECK_BASE_URL: ${{ vars.GHOSTECK_BASE_URL }}
           NEXUS_UPDATE_MANIFEST_URL: ${{ vars.NEXUS_UPDATE_MANIFEST_URL || format('https://github.com/{0}/releases/download/latest/version.json', github.repository) }}
         run: |
           set -o pipefail
@@ -192,7 +192,7 @@ jobs:
                 -alias nexusrelease \
                 -storepass nexusreleasepass \
                 -keypass nexusreleasepass \
-                -dname "CN=NEXUS REMOTE, OU=Mobile, O=NEXUS, L=Jakarta, ST=ID, C=ID"
+                -dname "CN=GHOSTECK DISTRAX, OU=Mobile, O=GHOSTECK, L=Jakarta, ST=ID, C=ID"
             fi
             echo "NEXUS_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
             echo "NEXUS_KEYSTORE_PASSWORD=nexusreleasepass" >> "$GITHUB_ENV"
@@ -201,7 +201,7 @@ jobs:
           fi
       - name: Build & Verifikasi Release APK (Agent)
         env:
-          NEXUS_BASE_URL: ${{ vars.NEXUS_BASE_URL }}
+          GHOSTECK_BASE_URL: ${{ vars.GHOSTECK_BASE_URL }}
           NEXUS_UPDATE_MANIFEST_URL: ${{ vars.NEXUS_UPDATE_MANIFEST_URL || format('https://github.com/{0}/releases/download/latest/version.json', github.repository) }}
         run: |
           set -o pipefail

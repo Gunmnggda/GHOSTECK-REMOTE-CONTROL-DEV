@@ -60,7 +60,7 @@ export const ThemeSettingsView: React.FC = () => {
           />
           <div className="relative z-10 p-2.5 flex flex-col justify-between h-full">
             <span className="text-[10px] font-black italic tracking-wide text-[#111111]">
-              NEXUS COMIC
+              GHOSTECK COMIC
             </span>
             <div className="flex items-center justify-between">
               <span className="text-[9px] font-mono font-bold text-[#3D342A]">#1 INK</span>
@@ -130,7 +130,7 @@ export const ThemeSettingsView: React.FC = () => {
           />
           <img
             src={robotMascotUrl}
-            alt="Maskot Robot NEXUS"
+            alt="Maskot Robot GHOSTECK"
             className="absolute right-0 -top-1 h-24 w-28 object-contain opacity-95"
           />
           <img
@@ -287,7 +287,7 @@ export const ThemeSettingsView: React.FC = () => {
                 </span>
               </div>
               <div className="text-sm font-semibold text-white mt-0.5">
-                NEXUS REMOTE · {getThemeLabel(activeStyle)}
+                GHOSTECK SERVER · {getThemeLabel(activeStyle)}
               </div>
             </div>
           </div>

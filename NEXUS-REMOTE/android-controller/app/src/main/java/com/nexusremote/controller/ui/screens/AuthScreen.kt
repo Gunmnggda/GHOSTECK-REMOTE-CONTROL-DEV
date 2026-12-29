@@ -93,6 +93,7 @@ fun AuthScreen(
     var localError by remember { mutableStateOf<String?>(null) }
 
     val urlNeedsAttention = serverBaseUrl.isBlank() ||
+        serverBaseUrl.contains("your-ghosteck-server.example.com", ignoreCase = true) ||
         serverBaseUrl.contains("your-nexus-server.example.com", ignoreCase = true)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -118,41 +119,67 @@ fun AuthScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             if (updateState.available != null) {
+                val availUpdate = updateState.available
                 GlassCard(modifier = Modifier.fillMaxWidth(), accent = NexusColors.CyanAccent) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onOpenUpdateOverlay)
                             .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = NexusColors.CyanAccent)
-                            Column {
+                            Text(
+                                text = "PEMBARUAN APK",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NexusColors.CyanAccent
+                            )
+                            if (availUpdate.releaseDate.isNotBlank()) {
                                 Text(
-                                    text = "Versi baru v${updateState.available.versionName} tersedia",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NexusColors.TextPrimary
-                                )
-                                Text(
-                                    text = "Ketuk untuk melihat apa yang baru & konfirmasi perbarui.",
-                                    fontSize = 11.sp,
-                                    color = NexusColors.TextMuted
+                                    text = "Rilis ${availUpdate.releaseDate}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexusColors.CyanAccent
                                 )
                             }
                         }
-                        Text(
-                            text = "Lihat",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NexusColors.CyanAccent
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = NexusColors.CyanAccent)
+                                Column {
+                                    Text(
+                                        text = "Versi baru v${availUpdate.versionName} tersedia",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NexusColors.TextPrimary
+                                    )
+                                    Text(
+                                        text = "Ketuk untuk melihat apa yang baru & konfirmasi perbarui.",
+                                        fontSize = 11.sp,
+                                        color = NexusColors.TextMuted
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Lihat",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NexusColors.CyanAccent
+                            )
+                        }
                     }
                 }
             }

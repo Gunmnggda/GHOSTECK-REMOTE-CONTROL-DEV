@@ -11,10 +11,11 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -59,7 +60,7 @@ import com.nexusremote.controller.R
 import kotlinx.coroutines.delay
 
 /**
- * Halaman pembuka video mata ASCII/matrix merah asli beserta suara aslinya.
+ * Halaman pembuka video intro GHOSTECK DISTRAX beserta suara aslinya.
  * Menggunakan TextureView agar tampil stabil di dalam Compose NavHost/graphicsLayer di semua ROM Android.
  * Audio hanya menyala saat pengguna berada di dalam halaman ini; otomatis bisu & jeda saat keluar aplikasi.
  */
@@ -73,7 +74,11 @@ fun SplashScreen(onFinished: () -> Unit) {
     var showTapHint by remember { mutableStateOf(false) }
     var videoReady by remember { mutableStateOf(false) }
     var triggerExit by remember { mutableStateOf(false) }
-    val fadeOutAlpha = remember { Animatable(1f) }
+    val videoRevealAlpha by animateFloatAsState(
+        targetValue = if (videoReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+        label = "splashVideoRevealAlpha",
+    )
 
     val mediaPlayerRef = remember { arrayOfNulls<MediaPlayer>(1) }
     val surfaceRef = remember { arrayOfNulls<Surface>(1) }
@@ -159,13 +164,18 @@ fun SplashScreen(onFinished: () -> Unit) {
 
     LaunchedEffect(triggerExit) {
         if (!triggerExit || completionDispatched) return@LaunchedEffect
-        silenceAndPausePlayer()
-        fadeOutAlpha.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(durationMillis = 320),
-        )
         completionDispatched = true
         onFinished()
+        runCatching {
+            val mp = mediaPlayerRef[0]
+            if (mp != null) {
+                for (vol in listOf(0.70f, 0.38f, 0.14f, 0f)) {
+                    mp.setVolume(vol, vol)
+                    delay(38L)
+                }
+                if (mp.isPlaying) mp.pause()
+            }
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -196,7 +206,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     }
 
     val videoUri = remember(context) {
-        Uri.parse("android.resource://${context.packageName}/${R.raw.nexus_eye_intro}")
+        Uri.parse("android.resource://${context.packageName}/${R.raw.ghosteck_intro}")
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "eye_tap_hint_pulse")
@@ -214,7 +224,6 @@ fun SplashScreen(onFinished: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .graphicsLayer { alpha = fadeOutAlpha.value }
             .clickable(
                 interactionSource = screenInteraction,
                 indication = null,
@@ -224,18 +233,22 @@ fun SplashScreen(onFinished: () -> Unit) {
                 dispatchFinish()
             }
             .semantics {
-                contentDescription = "Halaman pembuka animasi mata GHOSTECK REMOTE dengan audio asli. Ketuk layar untuk masuk."
+                contentDescription = "Halaman pembuka animasi GHOSTECK REMOTE dengan audio asli. Ketuk layar untuk masuk."
             },
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            update = { container ->
+                (container.getChildAt(0) as? TextureView)?.alpha = videoRevealAlpha
+            },
             factory = { ctx ->
                 val container = FrameLayout(ctx).apply {
                     setBackgroundColor(AndroidColor.BLACK)
                 }
                 val textureView = TextureView(ctx).apply {
                     isOpaque = true
+                    alpha = 0f
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT,
@@ -258,7 +271,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                                     .build(),
                             )
                             if (!useUriFallback) {
-                                val afd = ctx.resources.openRawResourceFd(R.raw.nexus_eye_intro)
+                                val afd = ctx.resources.openRawResourceFd(R.raw.ghosteck_intro)
                                 if (afd != null) {
                                     afd.use { fd ->
                                         setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
@@ -270,7 +283,8 @@ fun SplashScreen(onFinished: () -> Unit) {
                                 setDataSource(ctx, videoUri)
                             }
                             setSurface(surface)
-                            isLooping = true
+                            isLooping = false
+                            setOnCompletionListener { dispatchFinish() }
                             setVolume(if (foregroundRef[0]) 1f else 0f, if (foregroundRef[0]) 1f else 0f)
                             setOnVideoSizeChangedListener { _, vw, vh ->
                                 textureView.post {

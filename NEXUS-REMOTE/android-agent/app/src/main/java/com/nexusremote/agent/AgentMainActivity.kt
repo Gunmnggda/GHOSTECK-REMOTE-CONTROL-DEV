@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.nexusremote.agent.ui.AgentWelcomeDoorScreen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -32,6 +33,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -1020,17 +1022,12 @@ class AgentMainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (showSplash) {
-                        AgentWelcomeDoorScreen(
-                            onDoorOpened = { showSplash = false }
-                        )
-                        return@MaterialTheme
-                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
 
                 val scope = rememberCoroutineScope()
                 var activeTab by remember { mutableStateOf(AgentNavTab.HOME) }
                 var serverUrlDraft by remember {
-                    mutableStateOf((store.serverBaseUrl ?: BuildConfig.NEXUS_BASE_URL).trimEnd('/'))
+                    mutableStateOf((store.serverBaseUrl ?: BuildConfig.GHOSTECK_BASE_URL).trimEnd('/'))
                 }
                 var pairingPin by remember { mutableStateOf("") }
                 var deviceName by remember { mutableStateOf(Build.MODEL) }
@@ -1120,6 +1117,7 @@ class AgentMainActivity : ComponentActivity() {
                         return
                     }
                     sessionPromptedInstallCode = info.versionCode
+                    updater.markPromptedInstall(info.versionCode)
                     updater.savePendingInstall(apk, info, waitingPermission = false)
                     needsInstallPermission = false
                     updateStatusText = "Menyiapkan pemasangan v${info.versionName}..."
@@ -1201,10 +1199,13 @@ class AgentMainActivity : ComponentActivity() {
                                 } else {
                                     updateStatusText = "Versi baru v${info.versionName} (Build ${info.versionCode}) tersedia"
                                     if (autoDownload) {
-                                        val canAutoLaunch = forceShowOverlay || isManual || sessionPromptedInstallCode != info.versionCode
+                                        val alreadyPrompted = sessionPromptedInstallCode == info.versionCode ||
+                                            updater.hasRecentlyPromptedInstall(info.versionCode)
+                                        val canAutoLaunch = forceShowOverlay || isManual || !alreadyPrompted
                                         startDownloadAndInstall(info, autoLaunch = canAutoLaunch)
                                     } else {
-                                        val shouldPrompt = forceShowOverlay || isManual || autoPromptedVersionCode != info.versionCode
+                                        val shouldPrompt = forceShowOverlay || isManual ||
+                                            (autoPromptedVersionCode != info.versionCode && !updater.hasRecentlyPromptedInstall(info.versionCode))
                                         if (shouldPrompt) {
                                             autoPromptedVersionCode = info.versionCode
                                             showUpdateOverlay = true
@@ -1250,7 +1251,7 @@ class AgentMainActivity : ComponentActivity() {
                     }
                     if (apk != null && info != null && (needsInstallPermission || pending != null)) {
                         if (updater.canInstallPackages() && updater.isValidApkArchive(apk)) {
-                            if (sessionPromptedInstallCode != info.versionCode) {
+                            if (sessionPromptedInstallCode != info.versionCode && !updater.hasRecentlyPromptedInstall(info.versionCode)) {
                                 needsInstallPermission = false
                                 updater.savePendingInstall(apk, info, waitingPermission = false)
                                 triggerInstallApk(apk, info)
@@ -1704,7 +1705,12 @@ class AgentMainActivity : ComponentActivity() {
                                 return@collect
                             }
                             if (bg.info != null) {
-                                availableUpdate = bg.info
+                                val existingDate = availableUpdate?.releaseDate.orEmpty()
+                                availableUpdate = if (bg.info.releaseDate.isBlank() && existingDate.isNotBlank()) {
+                                    bg.info.copy(releaseDate = existingDate)
+                                } else {
+                                    bg.info
+                                }
                             }
                             if (bg.isDownloading) {
                                 updateDownloadPct = bg.progressPct ?: 0
@@ -1802,7 +1808,13 @@ class AgentMainActivity : ComponentActivity() {
                             val now = System.currentTimeMillis()
                             val interval = if (availableUpdate == null) 25_000L else 120_000L
                             if (now - lastUpdateCheckAtMs >= interval && updateDownloadPct == null) {
-                                runUpdateCheck(autoDownload = true, forceShowOverlay = false)
+                                val currentAvail = availableUpdate
+                                val alreadyHandled = currentAvail != null && (
+                                    readyUpdateVersionCode == currentAvail.versionCode ||
+                                        sessionPromptedInstallCode == currentAvail.versionCode ||
+                                        updater.hasRecentlyPromptedInstall(currentAvail.versionCode)
+                                    )
+                                runUpdateCheck(autoDownload = !alreadyHandled, forceShowOverlay = false)
                             }
                         }
                     }
@@ -2453,39 +2465,64 @@ class AgentMainActivity : ComponentActivity() {
                                         val info = availableUpdate
                                         if (info != null) {
                                             AgentGlassCard(accent = AgentPalette.PrimaryAccent, cardPadding = cardPad) {
-                                                Row(
+                                                Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable { showUpdateOverlay = true },
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Row(
+                                                        modifier = Modifier.fillMaxWidth(),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                        modifier = Modifier.weight(1f)
+                                                        horizontalArrangement = Arrangement.SpaceBetween
                                                     ) {
-                                                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = AgentPalette.PrimaryAccent)
-                                                        Column {
+                                                        Text(
+                                                            text = "PEMBARUAN APK",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = AgentPalette.PrimaryAccent
+                                                        )
+                                                        if (info.releaseDate.isNotBlank()) {
                                                             Text(
-                                                                text = "Versi baru v${info.versionName} tersedia",
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = AgentPalette.TextPrimary,
-                                                                fontSize = 13.sp
-                                                            )
-                                                            Text(
-                                                                text = "Ketuk untuk melihat apa yang baru & konfirmasi perbarui.",
-                                                                fontSize = 11.sp,
-                                                                color = AgentPalette.TextMuted
+                                                                text = "Rilis ${info.releaseDate}",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = AgentPalette.PrimaryAccent
                                                             )
                                                         }
                                                     }
-                                                    Text(
-                                                        text = "Lihat",
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 12.sp,
-                                                        color = AgentPalette.PrimaryAccent
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = AgentPalette.PrimaryAccent)
+                                                            Column {
+                                                                Text(
+                                                                    text = "Versi baru v${info.versionName} tersedia",
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = AgentPalette.TextPrimary,
+                                                                    fontSize = 13.sp
+                                                                )
+                                                                Text(
+                                                                    text = "Ketuk untuk melihat apa yang baru & konfirmasi perbarui.",
+                                                                    fontSize = 11.sp,
+                                                                    color = AgentPalette.TextMuted
+                                                                )
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = "Lihat",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.sp,
+                                                            color = AgentPalette.PrimaryAccent
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -3066,6 +3103,7 @@ class AgentMainActivity : ComponentActivity() {
                                                     }
 
                                                     val agentUrlNeedsSetup = serverUrlDraft.isBlank() ||
+                                                        serverUrlDraft.contains("your-ghosteck-server.example.com", ignoreCase = true) ||
                                                         serverUrlDraft.contains("your-nexus-server.example.com", ignoreCase = true)
                                                     if (agentUrlNeedsSetup) {
                                                         OutlinedTextField(
@@ -3126,7 +3164,10 @@ class AgentMainActivity : ComponentActivity() {
                                                                 return@Button
                                                             }
                                                             val activeBaseUrl = normalizeServerUrl(serverUrlDraft)
-                                                            if (activeBaseUrl.isBlank() || activeBaseUrl.contains("your-nexus-server.example.com", ignoreCase = true)) {
+                                                            if (activeBaseUrl.isBlank() ||
+                                                                activeBaseUrl.contains("your-ghosteck-server.example.com", ignoreCase = true) ||
+                                                                activeBaseUrl.contains("your-nexus-server.example.com", ignoreCase = true)
+                                                            ) {
                                                                 status = "Pindai QR pemasangan terlebih dahulu agar alamat layanan terisi otomatis."
                                                                 return@Button
                                                             }
@@ -3940,7 +3981,7 @@ class AgentMainActivity : ComponentActivity() {
                                                 }
                                             }
 
-                                            // 2. Pilihan Tema Tampilan (8 Tema Resmi NEXUS)
+                                            // 2. Pilihan Tema Tampilan (8 Tema Resmi GHOSTECK)
                                             AgentGlassCard(cardPadding = cardPad) {
                                                 Text(
                                                     "1. Pilihan Tema Tampilan (8 Tema Resmi)",
@@ -4593,6 +4634,28 @@ class AgentMainActivity : ComponentActivity() {
                                 updater.openInstallPermissionSettings()
                             }
                         )
+                    }
+
+                        AnimatedVisibility(
+                            visible = showSplash,
+                            enter = EnterTransition.None,
+                            exit = fadeOut(
+                                tween(
+                                    durationMillis = 520,
+                                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+                                )
+                            ) + scaleOut(
+                                tween(
+                                    durationMillis = 520,
+                                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+                                ),
+                                targetScale = 1.03f,
+                            )
+                        ) {
+                            AgentWelcomeDoorScreen(
+                                onDoorOpened = { showSplash = false }
+                            )
+                        }
                     }
                 }
             }

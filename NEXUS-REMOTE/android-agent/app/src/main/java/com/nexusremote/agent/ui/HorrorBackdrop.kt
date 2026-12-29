@@ -166,7 +166,7 @@ internal fun HorrorAtmosphereBackdrop(
     }
 
     val videoUri = remember(context) {
-        Uri.parse("android.resource://${context.packageName}/${R.raw.nexus_eye_intro}")
+        Uri.parse("android.resource://${context.packageName}/${R.raw.ghosteck_intro}")
     }
 
     val inf = rememberInfiniteTransition(label = "horror_backdrop_fx")
@@ -311,7 +311,7 @@ internal fun HorrorAtmosphereBackdrop(
                                     .build()
                             )
                             if (!useUriFallback) {
-                                val afd = ctx.resources.openRawResourceFd(R.raw.nexus_eye_intro)
+                                val afd = ctx.resources.openRawResourceFd(R.raw.ghosteck_intro)
                                 if (afd != null) {
                                     afd.use { fd ->
                                         setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)

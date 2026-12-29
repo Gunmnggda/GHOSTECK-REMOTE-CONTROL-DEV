@@ -177,7 +177,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // 1. Pilihan Tema Lengkap (8 Tema Resmi NEXUS)
+                            // 1. Pilihan Tema Lengkap (8 Tema Resmi GHOSTECK)
                             Text("1. Pilihan Tema Tampilan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = NexusColors.TextPrimary)
                             val hueShiftFilter = remember(cfg.themeHueShift) {
                                 if (cfg.themeHueShift != 0f) ColorFilter.colorMatrix(hueShiftColorMatrix(cfg.themeHueShift)) else null

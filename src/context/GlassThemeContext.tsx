@@ -45,7 +45,7 @@ export const WEB_THEME_OPTIONS: WebThemeOption[] = [
   {
     id: 'KACA_BIRU_ROBOT',
     label: 'Kaca Biru',
-    subtitle: 'Kaca cair biru menyala dengan maskot robot NEXUS mengambang & tepi kaca bersinar',
+    subtitle: 'Kaca cair biru menyala dengan maskot robot GHOSTECK mengambang & tepi kaca bersinar',
     badge: 'Robot Glass',
   },
   {

@@ -250,7 +250,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 exitTransition = {
                                     if (initialState.destination.route == NexusRoutes.SPLASH) {
-                                        fadeOut(tween(420, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+                                        fadeOut(tween(520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) +
+                                            scaleOut(
+                                                tween(520, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                                                targetScale = 1.03f,
+                                            )
                                     } else {
                                         fadeOut(tween((navAnimMs * 0.75f).toInt(), easing = liquidEase)) +
                                             slideOutHorizontally(tween(navAnimMs, easing = liquidEase)) { -it / 24 }

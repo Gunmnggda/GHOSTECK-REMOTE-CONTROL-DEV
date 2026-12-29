@@ -26,4 +26,4 @@ cd NEXUS-REMOTE/android-controller
 cd ../android-agent
 ./gradlew assembleRelease
 ```
-Pastikan `NEXUS_BASE_URL` dan aturan ProGuard (`proguard-rules.pro` dengan aturan `org.webrtc.**`) tetap dipertahankan pada build Release.
+Pastikan `GHOSTECK_BASE_URL` dan aturan ProGuard (`proguard-rules.pro` dengan aturan `org.webrtc.**`) tetap dipertahankan pada build Release.

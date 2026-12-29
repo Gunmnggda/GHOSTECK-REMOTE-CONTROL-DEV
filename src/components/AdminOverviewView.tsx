@@ -241,7 +241,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <Crown className="w-5 h-5" />
               </div>
               <div className="font-display text-lg sm:text-2xl font-black italic tracking-wider text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
-                SERVER GHOSTECK
+                GHOSTECK SERVER
               </div>
             </div>
           )}
@@ -258,7 +258,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
                 <span>Edisi Komik Kertas</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black italic tracking-tight text-[#111111]">
-                GHOSTECK REMOTE
+                GHOSTECK SERVER
               </h2>
               <p className="text-xs sm:text-sm text-[#2E2720] max-w-xl leading-relaxed">
                 Seluruh panel dasbor, tombol, border tinta, dan tipografi otomatis berubah menjadi gaya halaman komik kertas vintage.

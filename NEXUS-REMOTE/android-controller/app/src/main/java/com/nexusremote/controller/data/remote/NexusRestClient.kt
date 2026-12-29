@@ -868,7 +868,7 @@ class NexusRestClient(rawBaseUrl: String) {
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
             val currentBase = baseUrl
-            if (currentBase.isBlank() || currentBase.contains("your-nexus-server.example.com", ignoreCase = true)) {
+            if (currentBase.isBlank() || currentBase.contains("your-ghosteck-server.example.com", ignoreCase = true) || currentBase.contains("your-nexus-server.example.com", ignoreCase = true)) {
                 throw IllegalStateException(
                     "Alamat layanan belum diatur pada build aplikasi ini. Masukkan URL layanan terlebih dahulu."
                 )

@@ -77,27 +77,22 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    if (backendUpdate?.mode !== 'workspace') return undefined;
+    if (backendUpdate?.mode !== 'workspace' || !backendUpdate.needsUpdate || !backendUpdate.deltaAvailable) {
+      setPreloadedDeltaZip(null);
+      setPreloadingWispbyte(false);
+      return undefined;
+    }
 
     setPreloadingWispbyte(true);
     void (async () => {
       try {
-        await prepareServerWispbyteCache(token, 'both');
-        const [fullRes, deltaRes] = await Promise.all([
-          preloadWispbyteZip(token, true),
-          backendUpdate.needsUpdate && backendUpdate.lastExportedAt
-            ? preloadWispbyteZip(token, false)
-            : Promise.resolve(null),
-        ]);
+        await prepareServerWispbyteCache(token, 'delta');
+        const deltaRes = await preloadWispbyteZip(token, false);
         if (!active) {
-          if (fullRes.ok) URL.revokeObjectURL(fullRes.zip.blobUrl);
-          if (deltaRes && deltaRes.ok) URL.revokeObjectURL(deltaRes.zip.blobUrl);
+          if (deltaRes.ok) URL.revokeObjectURL(deltaRes.zip.blobUrl);
           return;
         }
-        if (fullRes.ok) {
-          setPreloadedFullZip(fullRes.zip);
-        }
-        if (deltaRes && deltaRes.ok) {
+        if (deltaRes.ok) {
           setPreloadedDeltaZip(deltaRes.zip);
         } else {
           setPreloadedDeltaZip(null);
@@ -110,7 +105,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
     return () => {
       active = false;
     };
-  }, [token, backendUpdate?.mode, backendUpdate?.needsUpdate, backendUpdate?.lastExportedAt, backendUpdate?.currentHash]);
+  }, [token, backendUpdate?.mode, backendUpdate?.needsUpdate, backendUpdate?.deltaAvailable, backendUpdate?.lastExportedAt, backendUpdate?.currentHash]);
 
   useEffect(() => {
     return () => {
@@ -147,7 +142,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
   };
 
   const handleDownloadWispbyteZip = async (full = false) => {
-    const preloaded = full ? preloadedFullZip : (preloadedDeltaZip ?? preloadedFullZip);
+    const preloaded = full ? preloadedFullZip : preloadedDeltaZip;
     if (preloaded) {
       setReadyWispbyteZip(preloaded);
       setWispbyteNotice(
@@ -257,8 +252,8 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
                 )}
                 <h3 className="text-sm font-semibold text-white">
                   {backendUpdate.needsUpdate
-                    ? 'Pemberitahuan: File SERVER GHOSTECK (Wispbyte) Perlu Diperbarui di Server'
-                    : 'Status Backend & Website SERVER GHOSTECK (Wispbyte) Terbaru'}
+                    ? 'Pemberitahuan: File GHOSTECK SERVER (Wispbyte) Perlu Diperbarui di Server'
+                    : 'Status Backend & Website GHOSTECK SERVER (Wispbyte) Terbaru'}
                 </h3>
               </div>
               <p className="text-xs text-zinc-200/90">{backendUpdate.message}</p>
@@ -358,15 +353,17 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
         <div className="glass-panel rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold text-white">Paket Deploy SERVER GHOSTECK (Wispbyte)</h2>
+              <h2 className="text-base font-semibold text-white">Paket Deploy GHOSTECK SERVER (Wispbyte)</h2>
               <p className="text-xs text-zinc-300/85 mt-1 leading-relaxed">
-                {backendUpdate?.needsUpdate
-                  ? `Tersedia pembaruan untuk SERVER GHOSTECK di Wispbyte (${backendUpdate.wispbyteArtifactsToReplace.join(', ') || 'index.js, dist/'}). Unduh ZIP asli di bawah, upload & ekstrak ke /home/container/, lalu tekan "Tandai Sudah Diupload".`
-                  : 'Status saat ini sudah sinkron, namun Anda tetap dapat mengunduh ulang paket lengkap SERVER GHOSTECK (.zip) kapan saja.'}
+                {backendUpdate?.needsUpdate && backendUpdate?.deltaAvailable
+                  ? `Tersedia pembaruan untuk GHOSTECK SERVER di Wispbyte (hanya file yang berubah: ${backendUpdate.wispbyteArtifactsToReplace.join(', ')}). Unduh file pembaruan di bawah, upload & timpa ke /home/container/, lalu tekan "Tandai Sudah Diupload".`
+                  : backendUpdate?.needsUpdate
+                  ? 'Belum ada riwayat sinkronisasi awal Wispbyte. Gunakan "Download Lengkap (.zip)" untuk upload awal ke /home/container/, lalu tekan "Tandai Sudah Diupload" agar pembaruan berikutnya hanya mengunduh file yang berubah saja.'
+                  : 'Tidak ada file yang perlu diperbarui — semua file GHOSTECK SERVER sudah sinkron. Tombol Download Lengkap (.zip) tetap tersedia jika Anda ingin mengunduh ulang seluruh paket.'}
               </p>
-              {preloadingWispbyte && !preloadedFullZip && (
+              {preloadingWispbyte && backendUpdate?.needsUpdate && backendUpdate?.deltaAvailable && !preloadedDeltaZip && (
                 <p className="text-[11px] text-amber-200/90 mt-1">
-                  Menyiapkan arsip ZIP terverifikasi di latar belakang agar unduhan instan...
+                  Menyiapkan ZIP file pembaruan di latar belakang agar unduhan instan...
                 </p>
               )}
             </div>
@@ -398,7 +395,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
                 </button>
               )}
 
-              {backendUpdate?.needsUpdate && (
+              {backendUpdate?.needsUpdate && backendUpdate?.deltaAvailable && (
                 preloadedDeltaZip ? (
                   <a
                     href={preloadedDeltaZip.blobUrl}
@@ -406,13 +403,13 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
                     onClick={() => {
                       setReadyWispbyteZip(preloadedDeltaZip);
                       setWispbyteNotice(
-                        `Mengunduh ${preloadedDeltaZip.filename} (${preloadedDeltaZip.sizeKb} KB). Setelah upload ke Wispbyte selesai, tekan "Tandai Sudah Diupload".`
+                        `Mengunduh ${preloadedDeltaZip.filename} (${preloadedDeltaZip.sizeKb} KB — hanya file yang berubah: ${preloadedDeltaZip.included}). Setelah upload ke Wispbyte selesai, tekan "Tandai Sudah Diupload".`
                       );
                     }}
                     className="max-w-full px-4 py-2.5 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Download className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Unduh Pembaruan ({preloadedDeltaZip.sizeKb} KB)</span>
+                    <span className="truncate">Unduh File Pembaruan ({preloadedDeltaZip.sizeKb} KB)</span>
                   </a>
                 ) : (
                   <button
@@ -423,18 +420,18 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
                   >
                     <Download className="w-4 h-4 shrink-0" />
                     <span className="truncate">
-                      {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Unduh Paket Pembaruan (.zip)'}
+                      {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Unduh File Pembaruan (.zip)'}
                     </span>
                   </button>
                 )
               )}
 
-              {(readyWispbyteZip || preloadedDeltaZip || preloadedFullZip) &&
-                canShareWispbyteFile((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!) && (
+              {(readyWispbyteZip || (backendUpdate?.deltaAvailable ? preloadedDeltaZip : null) || preloadedFullZip) &&
+                canShareWispbyteFile((readyWispbyteZip ?? (backendUpdate?.deltaAvailable ? preloadedDeltaZip : null) ?? preloadedFullZip)!) && (
                   <button
                     type="button"
                     onClick={() =>
-                      void shareWispbyteZip((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!)
+                      void shareWispbyteZip((readyWispbyteZip ?? (backendUpdate?.deltaAvailable ? preloadedDeltaZip : null) ?? preloadedFullZip)!)
                     }
                     className="px-4 py-2.5 rounded-full glass-interactive text-xs font-medium text-emerald-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
@@ -449,7 +446,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-4 glass-panel rounded-3xl p-4 max-h-[640px] overflow-y-auto">
           <div className="text-xs font-semibold text-zinc-200 px-2 pb-2 border-b border-white/12 mb-2">
-            /NEXUS-REMOTE
+            /GHOSTECK-DISTRAX
           </div>
           {!treeLoaded ? (
             <div className="p-4 text-xs text-zinc-400">Memuat pohon repositori...</div>
@@ -465,7 +462,7 @@ export const ProjectBlueprintView: React.FC<ProjectBlueprintViewProps> = ({
         <div className="lg:col-span-8 glass-panel rounded-3xl overflow-hidden flex flex-col max-h-[640px]">
           <div className="px-4 py-3 border-b border-white/12 flex items-center justify-between gap-3 bg-black/25">
             <span className="text-xs font-mono text-zinc-200 truncate">
-              {selectedPath ? `NEXUS-REMOTE/${selectedPath}` : 'Pilih file untuk memeriksa kode sumbernya.'}
+              {selectedPath ? `GHOSTECK-DISTRAX/${selectedPath}` : 'Pilih file untuk memeriksa kode sumbernya.'}
             </span>
             {selectedPath && (
               <button

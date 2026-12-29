@@ -55,8 +55,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onAuthenticated }) => {
             <Lock className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white">NEXUS REMOTE</h1>
-            <p className="text-xs text-zinc-300/85">Verifikasi Akses Admin Backend</p>
+            <h1 className="text-xl font-semibold tracking-tight text-white">GHOSTECK SERVER</h1>
+            <p className="text-xs text-zinc-300/85">GHOSTECK · Distrax — Verifikasi Akses Admin Backend</p>
           </div>
         </div>
 

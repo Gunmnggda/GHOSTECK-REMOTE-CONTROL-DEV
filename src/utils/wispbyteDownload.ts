@@ -46,8 +46,8 @@ async function fetchVerifiedWispbyteInternal(
   autoSave: boolean
 ): Promise<WispbyteDownloadResult> {
   const endpoint = full
-    ? '/api/project/download-wispbyte-zip?full=1&allowFullFallback=1'
-    : '/api/project/download-wispbyte-zip?full=0&allowFullFallback=1';
+    ? '/api/project/download-wispbyte-zip?full=1'
+    : '/api/project/download-wispbyte-zip?full=0';
 
   let res: Response;
   try {
@@ -107,7 +107,7 @@ async function fetchVerifiedWispbyteInternal(
 
   const disposition = res.headers.get('Content-Disposition') || '';
   const nameMatch = /filename="([^"]+)"/i.exec(disposition);
-  const rawName = nameMatch?.[1] || (full ? 'nexus-wispbyte-deploy.zip' : 'nexus-wispbyte-update-delta.zip');
+  const rawName = nameMatch?.[1] || (full ? 'ghosteck-server-deploy.zip' : 'ghosteck-server-update-delta.zip');
   const filename = rawName.toLowerCase().endsWith('.zip') ? rawName : `${rawName}.zip`;
   const modeHeader = res.headers.get('X-Nexus-Wispbyte-Mode');
   const mode: 'full' | 'delta' = modeHeader === 'delta' ? 'delta' : full ? 'full' : 'delta';

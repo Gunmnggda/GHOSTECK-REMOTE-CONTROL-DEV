@@ -103,7 +103,7 @@ async function fetchLatestAppReleaseManifest(forceRefresh = false): Promise<PgAp
 
   try {
     const apiRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'NEXUS-REMOTE-Backend/2.0' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'GHOSTECK-SERVER/2.0' },
       signal: AbortSignal.timeout(4500),
     });
     if (apiRes.ok) {
@@ -2413,6 +2413,6 @@ server.on('upgrade', async (req, socket, head) => {
 
 ensurePgLocationSchema().then(() => {
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`NEXUS REMOTE backend running on http://0.0.0.0:${PORT}`);
+    console.log(`GHOSTECK SERVER backend running on http://0.0.0.0:${PORT}`);
   });
 });

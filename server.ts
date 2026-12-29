@@ -619,7 +619,7 @@ async function fetchLatestAppReleaseManifest(forceRefresh = false): Promise<AppR
   // Fallback ke GitHub Releases REST API bila version.json belum sinkron / versionCode null
   try {
     const apiRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'NEXUS-REMOTE-Backend/2.0' },
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'GHOSTECK-SERVER/2.0' },
       signal: AbortSignal.timeout(4500),
     });
     if (apiRes.ok) {
@@ -646,7 +646,13 @@ async function fetchLatestAppReleaseManifest(forceRefresh = false): Promise<AppR
         const lines = relBody
           .split(/\r?\n/)
           .map((l) => l.trim().replace(/^[-*•]\s*/, ''))
-          .filter((l) => l && !l.startsWith('#') && !l.startsWith('**'))
+          .filter(
+            (l) =>
+              l &&
+              !l.startsWith('#') &&
+              !l.startsWith('**') &&
+              !/^(Controller \(|Agen \(|Agent \(|Tanggal Rilis|Release Date|Versi Build|Pembaruan otomatis|APK rilis resmi)/i.test(l)
+          )
           .slice(0, 6);
         const releaseDate = formatReleaseDateId(
           typeof release.published_at === 'string' ? release.published_at : null
@@ -687,7 +693,14 @@ function collectFilesRecursively(dirPath: string, rootBase: string, out: string[
     }
     const full = path.join(dirPath, entry.name);
     const rel = path.relative(rootBase, full).replace(/\\/g, '/');
-    if (rel === 'assets/aistudio' || rel.startsWith('assets/aistudio/')) continue;
+    if (
+      rel === 'assets/aistudio' ||
+      rel.startsWith('assets/aistudio/') ||
+      rel === 'public/assets/aistudio' ||
+      rel.startsWith('public/assets/aistudio/')
+    ) {
+      continue;
+    }
     if (entry.isDirectory()) {
       collectFilesRecursively(full, rootBase, out);
     } else if (entry.isFile()) {
@@ -759,7 +772,7 @@ function sendDownloadError(req: Request, res: Response, status: number, message:
       .status(status)
       .setHeader('Content-Type', 'text/html; charset=utf-8')
       .send(
-        `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unduhan NEXUS</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0a0f;color:#f4f4f5;font-family:system-ui,sans-serif;padding:24px"><div style="max-width:420px;padding:24px;border-radius:20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.22);text-align:center"><h2 style="margin:0 0 8px;font-size:16px">Tidak Dapat Mengunduh</h2><p style="margin:0 0 18px;font-size:13px;color:#d4d4d8;line-height:1.5">${safeMsg}</p><button onclick="history.back()" style="padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.16);color:#fff;font-size:13px;cursor:pointer">Kembali ke Konsol Admin</button></div></body></html>`
+        `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unduhan GHOSTECK SERVER</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0a0a0f;color:#f4f4f5;font-family:system-ui,sans-serif;padding:24px"><div style="max-width:420px;padding:24px;border-radius:20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.22);text-align:center"><h2 style="margin:0 0 8px;font-size:16px">Tidak Dapat Mengunduh</h2><p style="margin:0 0 18px;font-size:13px;color:#d4d4d8;line-height:1.5">${safeMsg}</p><button onclick="history.back()" style="padding:10px 18px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.16);color:#fff;font-size:13px;cursor:pointer">Kembali ke Konsol Admin</button></div></body></html>`
       );
     return;
   }
@@ -787,6 +800,10 @@ function computeWorkspaceBackendSnapshot(): {
     const publicMediaDir = path.resolve(ROOT_DIR, 'public', 'media');
     if (fs.existsSync(publicMediaDir)) {
       collectFilesRecursively(publicMediaDir, ROOT_DIR, candidateFiles);
+    }
+    const publicAssetsDir = path.resolve(ROOT_DIR, 'public', 'assets');
+    if (fs.existsSync(publicAssetsDir)) {
+      collectFilesRecursively(publicAssetsDir, ROOT_DIR, candidateFiles);
     }
     candidateFiles.sort();
 
@@ -900,7 +917,7 @@ async function buildBackendUpdateStatus(forceRefresh = false) {
       reason = 'never_exported';
       changedFiles = Object.keys(snapshot.fileHashes);
       message =
-        `Paket Wispbyte v${snapshot.backendVersion} siap diunduh lengkap (index.js, dist/, package.json). Setelah selesai, pembaruan berikutnya otomatis hanya mengunduh file yang berubah saja.`;
+        `Paket lengkap GHOSTECK SERVER v${snapshot.backendVersion} siap untuk upload awal (Download Lengkap). Setelah ditandai sudah diupload, pembaruan berikutnya otomatis hanya mengunduh file yang berubah saja.`;
     } else if (lastExport.filesHash !== snapshot.filesHash) {
       needsUpdate = true;
       reason = 'local_changes';
@@ -946,27 +963,34 @@ async function buildBackendUpdateStatus(forceRefresh = false) {
   const wispbyteArtifactsToReplace = needsUpdate
     ? [
         ...(changedFiles.some((f) => f === 'server.ts') ? ['index.js'] : []),
-        ...(changedFiles.some((f) => f.startsWith('src/') || f === 'index.html' || f === 'vite.config.ts') ? ['dist/'] : []),
+        ...(changedFiles.some(
+          (f) => f.startsWith('src/') || f.startsWith('public/') || f === 'index.html' || f === 'vite.config.ts'
+        )
+          ? ['dist/']
+          : []),
         ...(changedFiles.some((f) => f === 'package.json') ? ['package.json'] : []),
         ...(changedFiles.some((f) => f === '.env.example') ? ['.env.example'] : []),
       ]
     : [];
 
+  const deltaAvailable = Boolean(
+    snapshot.mode === 'workspace' &&
+      lastExport &&
+      needsUpdate &&
+      wispbyteArtifactsToReplace.length > 0
+  );
+
   return {
     mode: snapshot.mode,
     needsUpdate,
+    deltaAvailable,
     reason,
     message,
     currentVersion: snapshot.backendVersion,
     currentHash: snapshot.filesHash.slice(0, 12),
     lastExportedAt: lastExport?.exportedAt ?? snapshot.deployedAt ?? null,
     changedFiles,
-    wispbyteArtifactsToReplace:
-      wispbyteArtifactsToReplace.length > 0
-        ? wispbyteArtifactsToReplace
-        : needsUpdate
-          ? ['index.js']
-          : [],
+    wispbyteArtifactsToReplace,
     remoteVersion: remote?.backendVersion ?? remote?.versionName ?? null,
     remoteUpdatedAt: remote?.backendUpdatedAt ?? null,
     remoteNotes: remote?.backendReleaseNotes ?? null,
@@ -1486,7 +1510,7 @@ function createOrInitiateLiveSession(
     return {
       ok: false,
       status: 409,
-      error: 'Perangkat target sedang terputus. Pastikan NEXUS Agen aktif sebelum memulai Live Screen.',
+      error: 'Perangkat target sedang terputus. Pastikan GHOSTECK Agen aktif sebelum memulai Live Screen.',
     };
   }
 
@@ -1825,7 +1849,7 @@ async function startServer(): Promise<void> {
   const wss = new WebSocketServer({ noServer: true });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'nexus-remote-server', timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', service: 'ghosteck-server', timestamp: new Date().toISOString() });
   });
 
   app.get('/api/app/latest-manifest', async (req, res) => {
@@ -2757,7 +2781,7 @@ async function startServer(): Promise<void> {
     const session = (req as Request & { controllerSession?: StoredSession }).controllerSession;
     const ownerUserId = session?.userId || 'usr_admin_default';
     const ownerUser = (store.users || []).find((u) => u.id === ownerUserId);
-    const ownerName = ownerUser?.name || session?.label || 'Pengendali NEXUS';
+    const ownerName = ownerUser?.name || session?.label || 'Pengendali GHOSTECK';
 
     const requestedHours = Number(req.body?.expiresInHours);
     const expiresInHours = Number.isFinite(requestedHours) ? Math.min(Math.max(requestedHours, 1), 168) : 24;
@@ -4569,13 +4593,26 @@ async function startServer(): Promise<void> {
     }
     const snapshot = computeWorkspaceBackendSnapshot();
     const remote = await fetchRemoteBackendManifest(!remoteManifestCache?.data).catch(() => null);
+    let nextDistAssetHashes: Record<string, string> | undefined = store.lastWispbyteExport?.distAssetHashes;
+    if (snapshot.mode === 'workspace') {
+      try {
+        const distFiles = await getOrBuildWispbyteDist(snapshot.filesHash);
+        const hashes: Record<string, string> = {};
+        for (const f of distFiles) {
+          hashes[f.rel] = f.sha256;
+        }
+        nextDistAssetHashes = hashes;
+      } catch {
+        // fallback to previous distAssetHashes if Vite build fails transiently
+      }
+    }
     const nowIso = new Date().toISOString();
     store.lastWispbyteExport = {
       filesHash: snapshot.filesHash,
       exportedAt: nowIso,
       backendVersion: snapshot.backendVersion,
       fileHashes: snapshot.fileHashes,
-      distAssetHashes: store.lastWispbyteExport?.distAssetHashes,
+      distAssetHashes: nextDistAssetHashes,
       acknowledgedRemoteHash:
         remote?.backendBuildHash ?? store.lastWispbyteExport?.acknowledgedRemoteHash ?? null,
       acknowledgedRemoteVersion:
@@ -4588,7 +4625,7 @@ async function startServer(): Promise<void> {
       deviceId: null,
       deviceName: null,
       action: 'BACKEND_DEPLOY_SYNCED',
-      target: 'SERVER GHOSTECK (Wispbyte)',
+      target: 'GHOSTECK SERVER (Wispbyte)',
       status: 'success',
       details: `Admin menandai file backend & website (hash ${snapshot.filesHash.slice(0, 12)}) sudah diperbarui di server`,
     });
@@ -4624,7 +4661,7 @@ async function startServer(): Promise<void> {
     }
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="NEXUS-REMOTE-project.zip"');
+    res.setHeader('Content-Disposition', 'attachment; filename="GHOSTECK-DISTRAX-project.zip"');
     res.send(buffer);
   });
 
@@ -4782,6 +4819,15 @@ async function startServer(): Promise<void> {
     }
 
     const lastExport = store.lastWispbyteExport ?? null;
+    if (!forceFull && !lastExport && !allowFullFallback) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Belum ada riwayat sinkronisasi awal. Gunakan Download Lengkap (.zip) untuk paket lengkap.',
+        needsUpdate: true,
+      };
+    }
+
     let isDelta = Boolean(lastExport) && !forceFull;
 
     const prevHashes = lastExport?.fileHashes ?? {};
@@ -4791,7 +4837,9 @@ async function startServer(): Promise<void> {
     let needIndexJs = !isDelta || changedSourceFiles.includes('server.ts');
     let needDist =
       !isDelta ||
-      changedSourceFiles.some((f) => f.startsWith('src/') || f === 'index.html' || f === 'vite.config.ts');
+      changedSourceFiles.some(
+        (f) => f.startsWith('src/') || f.startsWith('public/') || f === 'index.html' || f === 'vite.config.ts'
+      );
     let needPackageJson = !isDelta || changedSourceFiles.includes('package.json');
     let needEnvExample =
       fs.existsSync(envExamplePath) && (!isDelta || changedSourceFiles.includes('.env.example'));
@@ -4807,7 +4855,7 @@ async function startServer(): Promise<void> {
         return {
           ok: false,
           status: 409,
-          error: 'Tidak ada file backend server yang berubah sejak sinkronisasi terakhir.',
+          error: 'Tidak ada file backend server yang perlu diperbarui.',
           needsUpdate: false,
         };
       }
@@ -4841,24 +4889,23 @@ async function startServer(): Promise<void> {
               currentDistHashes[f.rel] = f.sha256;
             }
             const prevDistHashes = isDelta ? (lastExport?.distAssetHashes ?? {}) : {};
-            const distZip = zip.folder('dist');
-            let addedDistCount = 0;
-            if (distZip) {
-              for (const f of distFiles) {
-                const hashChanged =
-                  !isDelta || !lastExport?.distAssetHashes || prevDistHashes[f.rel] !== f.sha256;
-                if (hashChanged || f.rel === 'index.html') {
+            const changedDistFiles = isDelta && lastExport?.distAssetHashes
+              ? distFiles.filter((f) => prevDistHashes[f.rel] !== f.sha256)
+              : distFiles;
+            if (changedDistFiles.length > 0) {
+              const distZip = zip.folder('dist');
+              if (distZip) {
+                for (const f of changedDistFiles) {
                   distZip.file(f.rel, f.data);
-                  addedDistCount++;
                 }
               }
-            }
-            nextDistAssetHashes = currentDistHashes;
-            if (addedDistCount > 0) {
               includedFiles.push(
-                isDelta && lastExport?.distAssetHashes ? `dist/ (${addedDistCount} file berubah)` : 'dist/'
+                isDelta && lastExport?.distAssetHashes
+                  ? `dist/ (${changedDistFiles.length} file berubah)`
+                  : 'dist/'
               );
             }
+            nextDistAssetHashes = currentDistHashes;
           }
         }
 
@@ -4873,10 +4920,10 @@ async function startServer(): Promise<void> {
 
         if (needPackageJson) {
           const wispbytePkg = {
-            name: 'server-ghosteck',
+            name: 'ghosteck-server',
             version: '1.0.0',
             private: true,
-            description: 'SERVER GHOSTECK — Backend GHOSTECK Distrax (Wispbyte)',
+            description: 'GHOSTECK SERVER — Backend GHOSTECK Distrax (Wispbyte)',
             type: 'module',
             main: 'index.js',
             scripts: {
@@ -4899,46 +4946,44 @@ async function startServer(): Promise<void> {
           includedFiles.push('.env.example');
         }
 
+        if (isDelta && includedFiles.length === 0) {
+          return {
+            ok: false,
+            status: 409,
+            error: 'Tidak ada file backend server yang perlu diperbarui.',
+            needsUpdate: false,
+          };
+        }
+
         const exportedAt = new Date().toISOString();
-        const guideTxt = isDelta
-          ? [
-              'SERVER GHOSTECK (GHOSTECK DISTRAX) - PAKET PEMBARUAN DELTA WISPBYTE',
-              '===================================================================',
-              `Mode: HANYA FILE YANG BERUBAH (${includedFiles.join(', ')})`,
-              'File lain yang tidak berubah sengaja tidak disertakan agar upload cepat.',
-              '',
-              'Langkah update di SERVER GHOSTECK (Wispbyte):',
-              '1. Buka panel Wispbyte -> File Manager (/home/container/).',
-              '2. Upload & Extract/Timpa file dari ZIP ini ke /home/container/.',
-              '3. Restart SERVER GHOSTECK jika index.js atau package.json diperbarui.',
-              '',
-            ].join('\n')
-          : [
-              'SERVER GHOSTECK (GHOSTECK DISTRAX) - PANDUAN UPLOAD LENGKAP KE WISPBYTE',
-              '=======================================================================',
-              '1. Buka panel SERVER GHOSTECK di Wispbyte -> Data & Cadangan (File Manager).',
-              '2. Upload file server-ghosteck-deploy.zip ke folder utama (/home/container/).',
-              '3. Klik file ZIP tersebut lalu pilih Extract / Unarchive agar file berada di /home/container/.',
-              '4. Pastikan Docker Image adalah nodejs_22 dan Startup menunjuk ke index.js.',
-              '5. Klik Start / Mulai pada panel Wispbyte.',
-              '',
-            ].join('\n');
+        if (!isDelta) {
+          const guideTxt = [
+            'GHOSTECK SERVER (GHOSTECK DISTRAX) - PANDUAN UPLOAD LENGKAP KE WISPBYTE',
+            '=======================================================================',
+            '1. Buka panel GHOSTECK SERVER di Wispbyte -> Data & Cadangan (File Manager).',
+            '2. Upload file ghosteck-server-deploy.zip ke folder utama (/home/container/).',
+            '3. Klik file ZIP tersebut lalu pilih Extract / Unarchive agar file berada di /home/container/.',
+            '4. Pastikan Docker Image adalah nodejs_22 dan Startup menunjuk ke index.js.',
+            '5. Klik Start / Mulai pada panel Wispbyte.',
+            '',
+          ].join('\n');
 
-        const wispbyteBuildMeta = {
-          serverName: 'SERVER GHOSTECK',
-          brand: 'GHOSTECK Distrax',
-          backendVersion: snapshot.backendVersion,
-          buildHash: snapshot.filesHash,
-          exportedAt,
-          updateMode: isDelta ? 'delta' : 'full',
-          includedFiles,
-        };
+          const wispbyteBuildMeta = {
+            serverName: 'GHOSTECK SERVER',
+            brand: 'GHOSTECK Distrax',
+            backendVersion: snapshot.backendVersion,
+            buildHash: snapshot.filesHash,
+            exportedAt,
+            updateMode: 'full',
+            includedFiles,
+          };
 
-        zip.file('wispbyte-build.json', JSON.stringify(wispbyteBuildMeta, null, 2));
-        zip.file('BACA-SAYA-WISPBYTE.txt', guideTxt);
+          zip.file('wispbyte-build.json', JSON.stringify(wispbyteBuildMeta, null, 2));
+          zip.file('BACA-SAYA-WISPBYTE.txt', guideTxt);
+        }
 
         const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-        const filename = isDelta ? 'server-ghosteck-update-delta.zip' : 'server-ghosteck-deploy.zip';
+        const filename = isDelta ? 'ghosteck-server-update-delta.zip' : 'ghosteck-server-deploy.zip';
         const data: CachedWispbyteZip = {
           cacheKey,
           buffer,
@@ -4979,9 +5024,9 @@ async function startServer(): Promise<void> {
     }
     const prepareBoth = req.query.both === '1' || req.body?.both === true;
     if (prepareBoth) {
-      const fullRes = await buildWispbyteZipPackage(true, true);
+      const fullRes = await buildWispbyteZipPackage(true, false);
       if (store.lastWispbyteExport) {
-        await buildWispbyteZipPackage(false, true);
+        await buildWispbyteZipPackage(false, false);
       }
       if (!fullRes.ok) {
         res.status(fullRes.status).json({ error: fullRes.error });
@@ -4997,7 +5042,7 @@ async function startServer(): Promise<void> {
       return;
     }
     const forceFull = req.query.full === '1' || req.query.full === 'true' || req.body?.full === true;
-    const result = await buildWispbyteZipPackage(forceFull);
+    const result = await buildWispbyteZipPackage(forceFull, false);
     if (!result.ok) {
       res.status(result.status).json({
         error: result.error,
@@ -5021,9 +5066,7 @@ async function startServer(): Promise<void> {
       return;
     }
     const forceFull = req.query.full === '1' || req.query.full === 'true';
-    const allowFullFallback =
-      req.query.allowFullFallback === '1' || typeof req.query.dlToken === 'string';
-    const result = await buildWispbyteZipPackage(forceFull, allowFullFallback);
+    const result = await buildWispbyteZipPackage(forceFull, false);
     if (!result.ok) {
       if (typeof req.query.dlToken === 'string' && String(req.headers.accept || '').includes('text/html')) {
         sendDownloadError(req, res, result.status, result.error);
@@ -5168,7 +5211,7 @@ async function startServer(): Promise<void> {
             }
 
             if (live.expiresAt > 0 && Date.now() >= live.expiresAt) {
-              stopLiveSession(sessionId, 'Batas waktu sesi Live Screen habis', 'system', 'NEXUS System');
+              stopLiveSession(sessionId, 'Batas waktu sesi Live Screen habis', 'system', 'GHOSTECK System');
               return;
             }
 
@@ -6222,7 +6265,7 @@ async function startServer(): Promise<void> {
                 if (live.deviceId === device.id) {
                   stopLiveSession(
                     liveId,
-                    'Koneksi NEXUS Agen terputus',
+                    'Koneksi GHOSTECK Agen terputus',
                     'system',
                     device.name
                   );
@@ -6276,9 +6319,9 @@ async function startServer(): Promise<void> {
     const now = Date.now();
     for (const [liveId, live] of Array.from(liveSessions.entries())) {
       if (live.expiresAt > 0 && now >= live.expiresAt) {
-        stopLiveSession(liveId, 'Batas waktu sesi Live Screen habis', 'system', 'NEXUS System');
+        stopLiveSession(liveId, 'Batas waktu sesi Live Screen habis', 'system', 'GHOSTECK System');
       } else if (live.status === 'WAITING_APPROVAL' && now - live.createdAt > 15 * 60_000) {
-        stopLiveSession(liveId, 'Permintaan Live Screen tidak ditanggapi (15 menit)', 'system', 'NEXUS System');
+        stopLiveSession(liveId, 'Permintaan Live Screen tidak ditanggapi (15 menit)', 'system', 'GHOSTECK System');
       }
     }
 
@@ -6288,7 +6331,7 @@ async function startServer(): Promise<void> {
       if (dev.focusMode?.active && dev.focusMode.endsAt) {
         const endMs = Date.parse(dev.focusMode.endsAt);
         if (Number.isFinite(endMs) && now >= endMs) {
-          disableFocusModeForDevice(dev, 'system', 'NEXUS Timer', 'Durasi Mode Fokus selesai');
+          disableFocusModeForDevice(dev, 'system', 'GHOSTECK Timer', 'Durasi Mode Fokus selesai');
         }
       }
       if (dev.activeMessage?.endsAt) {
@@ -6300,7 +6343,7 @@ async function startServer(): Promise<void> {
             type: 'command:dispatch',
             commandId: crypto.randomUUID(),
             action: 'DISMISS_FULLSCREEN_MESSAGE',
-            issuedBy: 'NEXUS Timer',
+            issuedBy: 'GHOSTECK Timer',
             timestamp: new Date(now).toISOString(),
           });
           broadcastToControllers({ type: 'device:updated', device: sanitizeDeviceForClient(dev) }, dev.ownerUserId);
@@ -6347,11 +6390,11 @@ async function startServer(): Promise<void> {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`SERVER GHOSTECK (GHOSTECK Distrax) listening on http://0.0.0.0:${PORT}`);
+    console.log(`GHOSTECK SERVER (GHOSTECK Distrax) listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start SERVER GHOSTECK:', err);
+  console.error('Failed to start GHOSTECK SERVER:', err);
   process.exit(1);
 });

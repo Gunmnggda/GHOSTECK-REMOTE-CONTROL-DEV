@@ -222,6 +222,7 @@ export interface ProjectTreeNode {
 export interface BackendUpdateStatus {
   mode: 'workspace' | 'wispbyte-runtime';
   needsUpdate: boolean;
+  deltaAvailable?: boolean;
   reason: 'local_changes' | 'never_exported' | 'remote_release' | 'up_to_date';
   message: string;
   currentVersion: string;

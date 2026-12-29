@@ -39,6 +39,10 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 data class AgentUpdateInfo(
@@ -188,6 +192,11 @@ object AgentUpdateDownloadManager {
         }
 
         val updater = AgentAppUpdater(appCtx)
+        if (!updater.isNewerVersion(info.versionCode, info.versionName)) {
+            updater.purgeStaleUpdateFiles(forceAll = true)
+            clearReadyState(appCtx)
+            return
+        }
         val cachedReady = updater.getValidCachedApk(info.versionCode)
         if (cachedReady != null) {
             val needPerm = !updater.canInstallPackages() && !updater.hasDeviceOwnerPrivilege()
@@ -446,7 +455,7 @@ class AgentAppUpdater(private val context: Context) {
                 }
             }
 
-            // Fallback terakhir melalui server backend NEXUS bila koneksi langsung ke GitHub diblokir/lambat
+            // Fallback terakhir melalui server backend GHOSTECK bila koneksi langsung ke GitHub diblokir/lambat
             val backendUrl = normalizeBackendManifestUrl(serverBaseUrl)
             if (backendUrl != null) {
                 try {
@@ -569,6 +578,7 @@ class AgentAppUpdater(private val context: Context) {
         val assets = release.optJSONArray("assets") ?: JSONArray()
         var confirmedUpToDate = false
 
+        val publishedAtRaw = release.optCleanString("published_at")
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             if (asset.optCleanString("name").equals("version.json", ignoreCase = true)) {
@@ -576,7 +586,7 @@ class AgentAppUpdater(private val context: Context) {
                 if (isTrustedGithubUrl(assetUrl)) {
                     val manifest = runCatching { fetchManifestJson(withCacheBuster(assetUrl)) }.getOrNull()
                     if (manifest != null) {
-                        val parsed = parseManifestUpdateInfo(manifest)
+                        val parsed = parseManifestUpdateInfo(manifest, fallbackPublishedAt = publishedAtRaw)
                         if (parsed != null) return ReleaseApiOutcome(parsed, true)
                         if (hasValidManifestVersion(manifest)) confirmedUpToDate = true
                     }
@@ -656,7 +666,7 @@ class AgentAppUpdater(private val context: Context) {
         return code > 0 || parseNumericParts(name).isNotEmpty()
     }
 
-    private fun parseManifestUpdateInfo(json: JSONObject): AgentUpdateInfo? {
+    private fun parseManifestUpdateInfo(json: JSONObject, fallbackPublishedAt: String = ""): AgentUpdateInfo? {
         val remoteCode = if (json.isNull("versionCode")) 0 else json.optInt("versionCode", 0)
         val remoteName = json.optCleanString("versionName")
         val apkUrl = json.optCleanString("agentUrl")
@@ -664,7 +674,9 @@ class AgentAppUpdater(private val context: Context) {
         val changelogArr = json.optJSONArray("changelog")
         val items = extractChangelogItems(changelogArr, notes)
         val releaseDate = formatReleaseDateId(
-            json.optCleanString("releaseDate").ifBlank { json.optCleanString("backendUpdatedAt") }
+            json.optCleanString("releaseDate")
+                .ifBlank { json.optCleanString("backendUpdatedAt") }
+                .ifBlank { fallbackPublishedAt }
         )
 
         if (isTrustedGithubUrl(apkUrl) && (remoteCode > 0 || remoteName.isNotBlank()) && isNewerVersion(remoteCode, remoteName)) {
@@ -683,12 +695,33 @@ class AgentAppUpdater(private val context: Context) {
     private fun formatReleaseDateId(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return ""
+        val months = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+        val wibTz = TimeZone.getTimeZone("Asia/Jakarta")
+        val isoFormats = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in isoFormats) {
+            val parsedDate = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(trimmed)
+            }.getOrNull()
+            if (parsedDate != null) {
+                val cal = Calendar.getInstance(wibTz).apply { time = parsedDate }
+                val day = cal.get(Calendar.DAY_OF_MONTH)
+                val monthName = months.getOrNull(cal.get(Calendar.MONTH)) ?: break
+                val year = cal.get(Calendar.YEAR)
+                return "$day $monthName $year"
+            }
+        }
         val isoMatch = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(trimmed)
         if (isoMatch != null) {
             val year = isoMatch.groupValues[1]
             val monthIdx = isoMatch.groupValues[2].toIntOrNull()?.minus(1) ?: -1
             val day = isoMatch.groupValues[3].toIntOrNull() ?: return trimmed
-            val months = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
             val monthName = months.getOrNull(monthIdx) ?: return trimmed
             return "$day $monthName $year"
         }
@@ -714,7 +747,7 @@ class AgentAppUpdater(private val context: Context) {
     }
 
     fun isNewerVersion(remoteCode: Int, remoteName: String): Boolean {
-        if (remoteCode > BuildConfig.VERSION_CODE) return true
+        if (remoteCode > 0) return remoteCode > BuildConfig.VERSION_CODE
         return compareSemver(remoteName, BuildConfig.VERSION_NAME) > 0
     }
 
@@ -756,7 +789,12 @@ class AgentAppUpdater(private val context: Context) {
                         !line.startsWith("Pembaruan otomatis", ignoreCase = true) &&
                         !line.startsWith("Pembaruan NEXUS REMOTE vundefined", ignoreCase = true) &&
                         !line.startsWith("Pembaruan GHOSTECK REMOTE vundefined", ignoreCase = true) &&
-                        !line.startsWith("APK rilis resmi", ignoreCase = true)
+                        !line.startsWith("APK rilis resmi", ignoreCase = true) &&
+                        !line.startsWith("Controller (", ignoreCase = true) &&
+                        !line.startsWith("Agen (", ignoreCase = true) &&
+                        !line.startsWith("Agent (", ignoreCase = true) &&
+                        !line.startsWith("Tanggal Rilis", ignoreCase = true) &&
+                        !line.startsWith("Versi Build", ignoreCase = true)
                 }
                 .forEach { out.add(it) }
         }
@@ -821,6 +859,29 @@ class AgentAppUpdater(private val context: Context) {
         if (forceAll || (pendingCode > 0 && pendingCode <= currentCode)) {
             clearPendingInstall()
         }
+        val promptedCode = prefs.getInt(KEY_LAST_PROMPTED_VERSION_CODE, 0)
+        if (forceAll || (promptedCode > 0 && promptedCode <= currentCode)) {
+            prefs.edit()
+                .remove(KEY_LAST_PROMPTED_VERSION_CODE)
+                .remove(KEY_LAST_PROMPTED_AT_MS)
+                .apply()
+        }
+    }
+
+    fun markPromptedInstall(versionCode: Int) {
+        if (versionCode <= 0) return
+        prefs.edit()
+            .putInt(KEY_LAST_PROMPTED_VERSION_CODE, versionCode)
+            .putLong(KEY_LAST_PROMPTED_AT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun hasRecentlyPromptedInstall(versionCode: Int, cooldownMs: Long = 20 * 60 * 1000L): Boolean {
+        if (versionCode <= 0) return false
+        val savedCode = prefs.getInt(KEY_LAST_PROMPTED_VERSION_CODE, 0)
+        if (savedCode != versionCode) return false
+        val savedAt = prefs.getLong(KEY_LAST_PROMPTED_AT_MS, 0L)
+        return System.currentTimeMillis() - savedAt < cooldownMs
     }
 
     fun getValidCachedApk(versionCode: Int): File? {
@@ -1182,6 +1243,11 @@ class AgentAppUpdater(private val context: Context) {
         if (!isValidApkArchive(apkFile)) {
             return@withContext Result.failure(IllegalStateException("Berkas APK tidak valid atau korup."))
         }
+        val apkVer = getApkVersionCode(apkFile)
+        if (apkVer > 0L && apkVer <= BuildConfig.VERSION_CODE.toLong()) {
+            purgeStaleUpdateFiles(forceAll = true)
+            return@withContext Result.failure(IllegalStateException("GHOSTECK sudah memakai versi terbaru."))
+        }
         val deviceOwner = isDeviceOwnerApp()
         val packageInstallerAttempt = runCatching {
             val installer = context.packageManager.packageInstaller
@@ -1246,7 +1312,7 @@ class AgentAppUpdater(private val context: Context) {
 
     companion object {
         private const val DEFAULT_GITHUB_REPO = "Gunmnggda/NEXUS-REMOTE"
-        private const val USER_AGENT = "NEXUS-AGENT-Updater/2.0"
+        private const val USER_AGENT = "GHOSTECK-AGENT-Updater/2.0"
         private const val PREFS_NAME = "nexus_agent_updater_prefs"
         private const val ACTION_INSTALL_COMMIT = "com.nexusremote.agent.UPDATE_INSTALL_COMMIT"
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
@@ -1260,6 +1326,8 @@ class AgentAppUpdater(private val context: Context) {
         private const val KEY_BG_LAST_CHECK_AT = "bg_last_check_at"
         private const val KEY_BG_LAST_INSTALL_TRY_AT = "bg_last_install_try_at"
         private const val KEY_BG_LAST_INSTALL_CODE = "bg_last_install_code"
+        private const val KEY_LAST_PROMPTED_VERSION_CODE = "last_prompted_version_code"
+        private const val KEY_LAST_PROMPTED_AT_MS = "last_prompted_at_ms"
         private const val KEY_PART_VERSION_CODE = "dl_part_version_code"
         private const val KEY_PART_URL = "dl_part_url"
         private const val KEY_PART_TOTAL_BYTES = "dl_part_total_bytes"

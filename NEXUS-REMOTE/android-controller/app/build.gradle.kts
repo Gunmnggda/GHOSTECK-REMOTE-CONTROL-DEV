@@ -17,13 +17,13 @@ android {
         versionCode = ciVersionCode
         versionName = ciVersionName
 
-        val nexusBaseUrl = System.getenv("NEXUS_BASE_URL")?.trim()?.takeIf { it.isNotBlank() }
-            ?: "https://your-nexus-server.example.com"
+        val ghosteckBaseUrl = System.getenv("GHOSTECK_BASE_URL")?.trim()?.takeIf { it.isNotBlank() }
+            ?: "https://your-ghosteck-server.example.com"
         val updateManifestUrl = System.getenv("NEXUS_UPDATE_MANIFEST_URL")?.trim()?.takeIf { it.isNotBlank() }
             ?: "https://github.com/Gunmnggda/NEXUS-REMOTE/releases/download/latest/version.json"
         val ciReleaseDate = System.getenv("NEXUS_RELEASE_DATE")?.trim()?.takeIf { it.isNotBlank() }
-            ?: "28 Des 2026"
-        buildConfigField("String", "NEXUS_BASE_URL", "\"$nexusBaseUrl\"")
+            ?: "29 Des 2026"
+        buildConfigField("String", "GHOSTECK_BASE_URL", "\"$ghosteckBaseUrl\"")
         buildConfigField("String", "NEXUS_UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
         buildConfigField("String", "RELEASE_DATE", "\"$ciReleaseDate\"")
     }

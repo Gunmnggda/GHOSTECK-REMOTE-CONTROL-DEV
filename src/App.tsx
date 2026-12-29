@@ -23,7 +23,6 @@ import { AdminAnalyticsView } from './components/AdminAnalyticsView';
 import { ProjectBlueprintView } from './components/ProjectBlueprintView';
 import { ThemeBackdrop } from './components/ThemeBackdrop';
 import { ThemeSettingsView } from './components/ThemeSettingsView';
-import { EyeIntroOverlay } from './components/EyeIntroOverlay';
 import { InviteJoinPage } from './components/InviteJoinPage';
 import { InviteShareModal } from './components/InviteShareModal';
 import {
@@ -50,7 +49,6 @@ type ActiveTab = 'overview' | 'users' | 'analytics' | 'theme' | 'blueprint';
 
 function AppShell() {
   const { config } = useGlassTheme();
-  const [showEyeIntro, setShowEyeIntro] = useState(true);
   const [authLoading, setAuthLoading] = useState(true);
   // Bearer token kept strictly in React memory (never persisted in localStorage/sessionStorage)
   const [token, setToken] = useState<string | null>(null);
@@ -108,19 +106,16 @@ function AppShell() {
 
   const warmAndPreloadWispbyteZips = useCallback(
     async (authToken: string, updateInfo: BackendUpdateStatus) => {
-      if (updateInfo.mode !== 'workspace' || !updateInfo.needsUpdate) return;
+      if (updateInfo.mode !== 'workspace' || !updateInfo.needsUpdate || !updateInfo.deltaAvailable) {
+        setPreloadedDeltaZip(null);
+        return;
+      }
       if (warmedCacheHashRef.current === updateInfo.currentHash) return;
       warmedCacheHashRef.current = updateInfo.currentHash;
       try {
-        await prepareServerWispbyteCache(authToken, 'both');
-        const [fullRes, deltaRes] = await Promise.all([
-          preloadWispbyteZip(authToken, true),
-          updateInfo.lastExportedAt ? preloadWispbyteZip(authToken, false) : Promise.resolve(null),
-        ]);
-        if (fullRes.ok) {
-          setPreloadedFullZip(fullRes.zip);
-        }
-        if (deltaRes && deltaRes.ok) {
+        await prepareServerWispbyteCache(authToken, 'delta');
+        const deltaRes = await preloadWispbyteZip(authToken, false);
+        if (deltaRes.ok) {
           setPreloadedDeltaZip(deltaRes.zip);
         } else {
           setPreloadedDeltaZip(null);
@@ -331,25 +326,19 @@ function AppShell() {
 
   if (authLoading) {
     return (
-      <>
-        {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
-        <div className="min-h-screen nexus-canvas flex items-center justify-center text-xs text-zinc-300">
-          Memuat verifikasi keamanan...
-        </div>
-      </>
+      <div className="min-h-screen nexus-canvas flex items-center justify-center text-xs text-zinc-300">
+        Memuat verifikasi keamanan...
+      </div>
     );
   }
 
   if (!token) {
     return (
-      <>
-        {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
-        <AuthGate
-          onAuthenticated={(newToken) => {
-            setToken(newToken);
-          }}
-        />
-      </>
+      <AuthGate
+        onAuthenticated={(newToken) => {
+          setToken(newToken);
+        }}
+      />
     );
   }
 
@@ -395,16 +384,15 @@ function AppShell() {
   ];
 
   const sectionTitles: Record<ActiveTab, string> = {
-    overview: 'Admin Backend · Ikhtisar & Grafik Penggunaan',
-    users: 'Admin Backend · Kelola Akun Pengguna',
-    analytics: 'Admin Backend · Statistik, Sesi & Audit',
-    theme: 'Admin Backend · Pilihan Tema & Liquid Glass',
-    blueprint: 'Admin Backend · Kode Sumber & Deploy Wispbyte',
+    overview: 'GHOSTECK SERVER · Ikhtisar & Grafik Penggunaan',
+    users: 'GHOSTECK SERVER · Kelola Akun Pengguna',
+    analytics: 'GHOSTECK SERVER · Statistik, Sesi & Audit',
+    theme: 'GHOSTECK SERVER · Pilihan Tema & Liquid Glass',
+    blueprint: 'GHOSTECK SERVER · Kode Sumber & Deploy Wispbyte',
   };
 
   return (
     <div className="min-h-screen w-full nexus-canvas flex flex-col text-zinc-100 relative overflow-x-hidden">
-      {showEyeIntro && <EyeIntroOverlay onFinished={() => setShowEyeIntro(false)} />}
       <ThemeBackdrop />
 
       {/* Floating Detached Desktop Sidebar (Adapts shape/material per active theme) */}
@@ -415,9 +403,9 @@ function AppShell() {
           </div>
           <div className="min-w-0">
             <div className="font-display text-sm font-semibold tracking-tight text-white whitespace-nowrap">
-              GHOSTECK · Distrax
+              GHOSTECK SERVER
             </div>
-            <div className="text-[11px] text-zinc-300/80 whitespace-nowrap">Backend Console</div>
+            <div className="text-[11px] text-zinc-300/80 whitespace-nowrap">GHOSTECK DISTRAX</div>
           </div>
         </div>
 
@@ -448,7 +436,7 @@ function AppShell() {
           />
           <div className="relative w-72 max-w-[85vw] glass-dock rounded-[28px] p-4 flex flex-col z-10">
             <div className="flex items-center justify-between pb-4 border-b border-white/15">
-              <span className="font-display text-sm font-semibold text-white">GHOSTECK · Distrax</span>
+              <span className="font-display text-sm font-semibold text-white">GHOSTECK SERVER</span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -620,36 +608,38 @@ function AppShell() {
                       </button>
                     )}
 
-                    {preloadedDeltaZip ? (
-                      <a
-                        href={preloadedDeltaZip.blobUrl}
-                        download={preloadedDeltaZip.filename}
-                        onClick={() => setReadyWispbyteZip(preloadedDeltaZip)}
-                        className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Unduh Pembaruan ({preloadedDeltaZip.sizeKb} KB)</span>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleQuickDownloadWispbyte(false)}
-                        disabled={downloadingWispbyte}
-                        className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">
-                          {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Unduh Paket Pembaruan (.zip)'}
-                        </span>
-                      </button>
+                    {backendUpdate.deltaAvailable && (
+                      preloadedDeltaZip ? (
+                        <a
+                          href={preloadedDeltaZip.blobUrl}
+                          download={preloadedDeltaZip.filename}
+                          onClick={() => setReadyWispbyteZip(preloadedDeltaZip)}
+                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Unduh File Pembaruan ({preloadedDeltaZip.sizeKb} KB)</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDownloadWispbyte(false)}
+                          disabled={downloadingWispbyte}
+                          className="max-w-full px-4 py-2 rounded-full nexus-cta-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {downloadingWispbyte ? 'Menyiapkan ZIP...' : 'Unduh File Pembaruan (.zip)'}
+                          </span>
+                        </button>
+                      )
                     )}
 
-                    {(readyWispbyteZip || preloadedDeltaZip || preloadedFullZip) &&
-                      canShareWispbyteFile((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!) && (
+                    {(readyWispbyteZip || (backendUpdate.deltaAvailable ? preloadedDeltaZip : null) || preloadedFullZip) &&
+                      canShareWispbyteFile((readyWispbyteZip ?? (backendUpdate.deltaAvailable ? preloadedDeltaZip : null) ?? preloadedFullZip)!) && (
                         <button
                           type="button"
                           onClick={() =>
-                            void shareWispbyteZip((readyWispbyteZip ?? preloadedDeltaZip ?? preloadedFullZip)!)
+                            void shareWispbyteZip((readyWispbyteZip ?? (backendUpdate.deltaAvailable ? preloadedDeltaZip : null) ?? preloadedFullZip)!)
                           }
                           className="px-4 py-2 rounded-full glass-interactive text-xs font-medium text-emerald-200 hover:text-white cursor-pointer whitespace-nowrap"
                         >

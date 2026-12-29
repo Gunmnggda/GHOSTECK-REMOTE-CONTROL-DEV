@@ -161,15 +161,15 @@ export function InviteJoinPage() {
         <div className="flex flex-col items-center text-center space-y-3 mb-2">
           <div className="w-20 h-20 rounded-[24px] overflow-hidden border border-cyan-300/35 shadow-[0_0_40px_rgba(34,211,238,0.3)] bg-[#020612]">
             <img
-              src="/media/nexus_agent_icon.png"
-              alt="NEXUS Agent"
+              src="/assets/ghosteck-agent-icon.png"
+              alt="GHOSTECK"
               className="w-full h-full object-cover"
             />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">NEXUS Agent</h1>
+            <h1 className="text-xl font-bold tracking-tight text-white">GHOSTECK</h1>
             <p className="text-xs text-cyan-200/80 mt-0.5">
-              Undangan Koneksi Otomatis · Tanpa PIN &amp; QR
+              Distrax · Undangan Koneksi Otomatis · Tanpa PIN &amp; QR
             </p>
           </div>
         </div>
@@ -193,7 +193,7 @@ export function InviteJoinPage() {
               <p className="text-xs text-rose-100/85 leading-relaxed">{errorMsg}</p>
             </div>
             <p className="text-[11px] text-zinc-300/80">
-              Minta pemilik akun NEXUS REMOTE untuk membuat tautan undangan baru.
+              Minta pemilik akun GHOSTECK REMOTE untuk membuat tautan undangan baru.
             </p>
           </div>
         )}
@@ -279,7 +279,7 @@ export function InviteJoinPage() {
                 <h2 className="text-sm font-semibold text-white">Cadangan Kode Undangan</h2>
               </div>
               <p className="text-[11px] text-zinc-300 leading-relaxed">
-                Jika clipboard terhapus sebelum membuka aplikasi, salin kode ini secara manual lalu buka NEXUS Agent.
+                Jika clipboard terhapus sebelum membuka aplikasi, salin kode ini secara manual lalu buka GHOSTECK.
               </p>
 
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#040b1d]/90 border border-cyan-300/25 px-3.5 py-3">

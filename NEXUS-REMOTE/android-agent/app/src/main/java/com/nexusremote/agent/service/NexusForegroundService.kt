@@ -315,7 +315,7 @@ class NexusForegroundService : Service() {
         if (!isConnecting.compareAndSet(false, true)) return
         connectingStartedAtMs = now
 
-        val baseUrl = (store.serverBaseUrl ?: BuildConfig.NEXUS_BASE_URL)
+        val baseUrl = (store.serverBaseUrl ?: BuildConfig.GHOSTECK_BASE_URL)
             .replace("https://", "wss://")
             .replace("http://", "ws://")
             .trimEnd('/')
@@ -1241,8 +1241,8 @@ class NexusForegroundService : Service() {
     private fun pollHeartbeatFallback() {
         val token = store.agentToken ?: return
         if (store.deviceId.isNullOrBlank()) return
-        val baseUrl = (store.serverBaseUrl ?: BuildConfig.NEXUS_BASE_URL).trimEnd('/')
-        if (baseUrl.isBlank() || baseUrl.contains("your-nexus-server.example.com", ignoreCase = true)) return
+        val baseUrl = (store.serverBaseUrl ?: BuildConfig.GHOSTECK_BASE_URL).trimEnd('/')
+        if (baseUrl.isBlank() || baseUrl.contains("your-ghosteck-server.example.com", ignoreCase = true) || baseUrl.contains("your-nexus-server.example.com", ignoreCase = true)) return
 
         runCatching {
             val req = Request.Builder()
@@ -1452,8 +1452,8 @@ class NexusForegroundService : Service() {
             val store = AgentSecureStore(ctx)
             val token = store.agentToken ?: return false
             if (store.deviceId.isNullOrBlank()) return false
-            val baseUrl = (store.serverBaseUrl ?: BuildConfig.NEXUS_BASE_URL).trimEnd('/')
-            if (baseUrl.isBlank() || baseUrl.contains("your-nexus-server.example.com", ignoreCase = true)) return false
+            val baseUrl = (store.serverBaseUrl ?: BuildConfig.GHOSTECK_BASE_URL).trimEnd('/')
+            if (baseUrl.isBlank() || baseUrl.contains("your-ghosteck-server.example.com", ignoreCase = true) || baseUrl.contains("your-nexus-server.example.com", ignoreCase = true)) return false
 
             return runCatching {
                 val probeClient = OkHttpClient.Builder()

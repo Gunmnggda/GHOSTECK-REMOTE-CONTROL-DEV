@@ -543,6 +543,15 @@ fun NexusUpdateOverlayDialog(
                                     .padding(horizontal = 10.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
+                                if (info.releaseDate.isNotBlank()) {
+                                    Text(
+                                        text = "Rilis ${info.releaseDate}",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = newVerTextColor.copy(alpha = 0.88f),
+                                        maxLines = 1
+                                    )
+                                }
                                 Text(
                                     text = "v${info.versionName}",
                                     fontSize = 17.sp,
